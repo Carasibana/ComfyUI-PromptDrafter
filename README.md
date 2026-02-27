@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.0.2-blue)
+![Version](https://img.shields.io/badge/version-1.1.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -68,6 +68,8 @@ The main node for creating prompt combinations with both positive and negative p
 **Outputs:**
 - `positive_prompt` (string): Processed positive prompt
 - `negative_prompt` (string): Processed negative prompt
+
+**Collapse/Expand:** Click the arrow button (► or ▼) on the top-right of each text field to collapse or expand it. When collapsed, the text fields shrink to show only the first line, saving vertical space in your workflow. The "Add Wildcard" buttons are automatically hidden when collapsed to prevent overlapping. Collapse one field independently without affecting the other.
 
 ### Single Prompt - PromptDrafter
 
@@ -258,6 +260,21 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.1.0
+- Added collapse/expand functionality to Dual Prompt node text fields
+  - Click arrow button on text field border to toggle collapsed state
+  - Collapsed fields show only the first line, saving vertical space
+  - "Add Wildcard" buttons hide when text field is collapsed to prevent overlap
+  - Each field (positive/negative) can be collapsed independently
+  - Colored borders remain visible at the correct size in both states
+- Improved UI layout to properly handle widget spacing in collapsed states
+- Entering a prompt name now automatically saves it; the load dropdown updates to show it as the active selection
+- Saving under the same name as the currently loaded prompt overwrites silently (intentional update)
+- Saving under a different name that matches an existing file shows an overwrite confirmation dialog; cancelling clears the name field
+- Loading a prompt updates the name field to match; does not trigger a save
+- Save button briefly shows "Saved!" or "Not Saved" as feedback after each save attempt
+- Applies to all node types: Dual Prompt, Single Prompt, and Wildcard
 
 ### v1.0.2
 - Added `.gitignore` to preserve user-saved prompts and wildcards during updates

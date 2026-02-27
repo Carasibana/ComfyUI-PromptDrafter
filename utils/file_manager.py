@@ -73,7 +73,24 @@ class FileManager:
         return path
     
     @classmethod
-    def save_dual_prompt(cls, name: str, positive: str, negative: str) -> bool:
+    def prompt_exists(cls, category: str, name: str) -> bool:
+        """
+        Check whether a saved item already exists on disk.
+        Uses the same sanitization path as the save methods.
+
+        Args:
+            category: One of 'dual_prompts', 'single_prompts', 'wildcards'
+            name: The display name to check
+
+        Returns:
+            True if a file for that name already exists
+        """
+        directory = cls.get_save_path(category)
+        filename = cls._sanitize_filename(name) + ".json"
+        return os.path.exists(os.path.join(directory, filename))
+
+    @classmethod
+    def save_dual_prompt(cls, name: str, positive: str, negative: str, force: bool = True) -> bool:
         """
         Save a dual prompt combination.
         
@@ -81,6 +98,7 @@ class FileManager:
             name: Name for the prompt combination
             positive: Positive prompt text
             negative: Negative prompt text
+            force: If False and the file already exists, return False without overwriting
             
         Returns:
             True if save was successful
@@ -89,6 +107,9 @@ class FileManager:
             directory = cls.ensure_directory("dual_prompts")
             filename = cls._sanitize_filename(name) + ".json"
             filepath = os.path.join(directory, filename)
+
+            if not force and os.path.exists(filepath):
+                return False
             
             data = {
                 "name": name,
@@ -148,13 +169,14 @@ class FileManager:
         return cls._delete_save("dual_prompts", name)
     
     @classmethod
-    def save_single_prompt(cls, name: str, prompt: str) -> bool:
+    def save_single_prompt(cls, name: str, prompt: str, force: bool = True) -> bool:
         """
         Save a single prompt.
         
         Args:
             name: Name for the prompt
             prompt: Prompt text
+            force: If False and the file already exists, return False without overwriting
             
         Returns:
             True if save was successful
@@ -163,7 +185,10 @@ class FileManager:
             directory = cls.ensure_directory("single_prompts")
             filename = cls._sanitize_filename(name) + ".json"
             filepath = os.path.join(directory, filename)
-            
+
+            if not force and os.path.exists(filepath):
+                return False
+
             data = {
                 "name": name,
                 "prompt": prompt,
@@ -220,7 +245,7 @@ class FileManager:
         return cls._delete_save("single_prompts", name)
     
     @classmethod
-    def save_wildcard(cls, name: str, raw_text: str, values: List[str]) -> bool:
+    def save_wildcard(cls, name: str, raw_text: str, values: List[str], force: bool = True) -> bool:
         """
         Save a wildcard list.
         
@@ -228,6 +253,7 @@ class FileManager:
             name: Name for the wildcard
             raw_text: Original text as entered by user
             values: Parsed list of values
+            force: If False and the file already exists, return False without overwriting
             
         Returns:
             True if save was successful
@@ -236,7 +262,10 @@ class FileManager:
             directory = cls.ensure_directory("wildcards")
             filename = cls._sanitize_filename(name) + ".json"
             filepath = os.path.join(directory, filename)
-            
+
+            if not force and os.path.exists(filepath):
+                return False
+
             data = {
                 "name": name,
                 "raw_text": raw_text,

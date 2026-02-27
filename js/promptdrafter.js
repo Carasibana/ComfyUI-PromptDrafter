@@ -5,6 +5,7 @@
 
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { ComfyDialog } from "../../scripts/ui.js";
 
 // ============================================================================
 // Constants
@@ -84,9 +85,44 @@ function showNotification(message, type = "info") {
     if (app.ui && app.ui.dialog) {
         app.ui.dialog.show(message);
     } else {
-        // Fallback: use console if dialog not available
         console.log(`[${type.toUpperCase()}] ${message}`);
     }
+}
+
+/**
+ * Show a themed ComfyUI confirmation dialog (non-blocking).
+ * @param {string}   message   - Message to display
+ * @param {Function} onConfirm - Called if user clicks Overwrite
+ * @param {Function} onCancel  - Called if user clicks Cancel
+ */
+function showConfirmDialog(message, onConfirm, onCancel) {
+    const makeBtn = (label, onClick) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = label;
+        btn.style.cssText = "margin: 4px 6px; padding: 6px 16px; cursor: pointer;";
+        btn.onclick = onClick;
+        return btn;
+    };
+
+    const dialog = new ComfyDialog("div", [
+        makeBtn("Overwrite", () => { dialog.close(); onConfirm(); }),
+        makeBtn("Cancel",    () => { dialog.close(); onCancel(); })
+    ]);
+    dialog.show(message);
+}
+
+/**
+ * Temporarily change a button widget's label, then restore after a delay.
+ * @param {object} widget       - The LiteGraph button widget
+ * @param {string} flashLabel   - Text to show (e.g. "Saved!")
+ * @param {string} restoreLabel - Text to restore after the duration
+ * @param {number} duration     - Duration in ms (default 1500)
+ */
+function flashButton(widget, flashLabel, restoreLabel, duration = 1500) {
+    if (!widget) return;
+    widget.label = flashLabel;
+    setTimeout(() => { widget.label = restoreLabel; }, duration);
 }
 
 // ============================================================================
@@ -95,11 +131,11 @@ function showNotification(message, type = "info") {
 
 const PromptDrafterAPI = {
     // Dual Prompt API
-    async saveDualPrompt(name, positive, negative) {
+    async saveDualPrompt(name, positive, negative, force = false) {
         const response = await api.fetchApi("/promptdrafter/dual/save", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, positive, negative })
+            body: JSON.stringify({ name, positive, negative, force })
         });
         return await response.json();
     },
@@ -115,11 +151,11 @@ const PromptDrafterAPI = {
     },
 
     // Single Prompt API
-    async saveSinglePrompt(name, prompt) {
+    async saveSinglePrompt(name, prompt, force = false) {
         const response = await api.fetchApi("/promptdrafter/single/save", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, prompt })
+            body: JSON.stringify({ name, prompt, force })
         });
         return await response.json();
     },
@@ -135,11 +171,11 @@ const PromptDrafterAPI = {
     },
 
     // Wildcard API
-    async saveWildcard(name, rawText) {
+    async saveWildcard(name, rawText, force = false) {
         const response = await api.fetchApi("/promptdrafter/wildcard/save", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, raw_text: rawText })
+            body: JSON.stringify({ name, raw_text: rawText, force })
         });
         return await response.json();
     },
@@ -245,6 +281,119 @@ app.registerExtension({
             if (positiveWidget) positiveWidget.borderColor = COLORS.border.positive;
             if (negativeWidget) negativeWidget.borderColor = COLORS.border.negative;
             
+            // ========== COLLAPSE/EXPAND STATE ==========
+            // Track collapsed state for each text widget
+            node.positiveCollapsed = false;
+            node.negativeCollapsed = false;
+            // Store original heights for restoration
+            node.positiveOriginalHeight = null;
+            node.negativeOriginalHeight = null;
+            // Button dimensions for collapse/expand toggles
+            const TOGGLE_BTN_SIZE = 18;
+            const TOGGLE_BTN_MARGIN = 8;
+            
+            // Store button bounds for click detection
+            node.positiveToggleBounds = null;
+            node.negativeToggleBounds = null;
+            
+            // ~2 lines of text target. We set this on the DOM element then
+            // read back the actual rendered height (browser may clamp higher)
+            // and use THAT as computedHeight so the border formula matches.
+            const COLLAPSED_HEIGHT = 50;
+            const BUFFER_VALUE = 20;
+
+            // Helper: apply collapsed or expanded height to a widget's DOM element.
+            const applyWidgetHeight = (widget, collapsed) => {
+                const el = widget.element || widget.inputEl;
+                
+                if (collapsed) {
+                    if (el) {
+                        el.style.setProperty('--comfy-widget-min-height', String(COLLAPSED_HEIGHT));
+                        el.style.setProperty('--comfy-widget-max-height', String(COLLAPSED_HEIGHT));
+                        el.style.height = `${COLLAPSED_HEIGHT}px`;
+                        el.style.minHeight = `${COLLAPSED_HEIGHT}px`;
+                        el.style.maxHeight = `${COLLAPSED_HEIGHT}px`;
+                        el.style.overflow = 'hidden';
+                        // Read back the actual rendered height after the browser
+                        // applies its own minimums — this is what the border must match.
+                        requestAnimationFrame(() => {
+                            const actualH = el.offsetHeight;
+                            
+                            // computedHeight feeds into the border as (computedHeight - BUFFER_VALUE), so we need to add the buffer back to get the full height including the border area.
+                            // so we store actualH + BUFFER_VALUE so the border bottom aligns exactly.
+                            widget._collapsedActualHeight = actualH + BUFFER_VALUE;
+                            widget.computedHeight = actualH + BUFFER_VALUE;
+                            node.setDirtyCanvas(true, true);
+                        });
+                    }
+                    // Set a provisional value immediately so the first frame isn't wrong
+                    widget._collapsedActualHeight = COLLAPSED_HEIGHT + BUFFER_VALUE;
+                    widget.computedHeight = COLLAPSED_HEIGHT + BUFFER_VALUE;
+                } else {
+                    if (el) {
+                        el.style.removeProperty('--comfy-widget-min-height');
+                        el.style.removeProperty('--comfy-widget-max-height');
+                        el.style.height = '';
+                        el.style.minHeight = '';
+                        el.style.maxHeight = '';
+                        el.style.overflow = '';
+                    }
+                    widget._collapsedActualHeight = null;
+                    // Let the layout engine restore natural height
+                    if (widget._naturalComputedHeight) {
+                        widget.computedHeight = widget._naturalComputedHeight;
+                    }
+                }
+            };
+
+            // Function to toggle collapse state.
+            node.togglePositiveCollapse = () => {
+                if (!positiveWidget) return;
+                if (!node.positiveCollapsed) {
+                    // Snapshot natural height before collapsing
+                    positiveWidget._naturalComputedHeight = positiveWidget.computedHeight || 100;
+                }
+                node.positiveCollapsed = !node.positiveCollapsed;
+                applyWidgetHeight(positiveWidget, node.positiveCollapsed);
+                
+                // Show button and adjust spacer when expanded; hide button and take space with spacer when collapsed
+                const addPosBtn = node.widgets.find(w => w.name === "add_pos_wildcard_btn");
+                const posSpacer = node.widgets.find(w => w.name === "pos_spacer_widget");
+                
+                if (addPosBtn) {
+                    addPosBtn.hidden = node.positiveCollapsed;
+                }
+                if (posSpacer) {
+                    // When collapsed, spacer takes up the space the button would have, plus extra margin
+                    posSpacer.computedHeight = node.positiveCollapsed ? 35 : 0;
+                }
+                
+                node.setDirtyCanvas(true, true);
+            };
+            
+            node.toggleNegativeCollapse = () => {
+                if (!negativeWidget) return;
+                if (!node.negativeCollapsed) {
+                    negativeWidget._naturalComputedHeight = negativeWidget.computedHeight || 100;
+                }
+                node.negativeCollapsed = !node.negativeCollapsed;
+                applyWidgetHeight(negativeWidget, node.negativeCollapsed);
+                
+                // Show button and adjust spacer when expanded; hide button and take space with spacer when collapsed
+                const addNegBtn = node.widgets.find(w => w.name === "add_neg_wildcard_btn");
+                const negSpacer = node.widgets.find(w => w.name === "neg_spacer_widget");
+                
+                if (addNegBtn) {
+                    addNegBtn.hidden = node.negativeCollapsed;
+                }
+                if (negSpacer) {
+                    // When collapsed, spacer takes up the space the button would have, plus extra margin
+                    negSpacer.computedHeight = node.negativeCollapsed ? 35 : 0;
+                }
+                
+                node.setDirtyCanvas(true, true);
+            };
+            
             // Debounced wildcard port update (no resize)
             const debouncedUpdatePorts = debounce(() => {
                 const positiveText = positiveWidget ? positiveWidget.value : "";
@@ -295,6 +444,18 @@ app.registerExtension({
                     node.widgets.splice(node.widgets.length - 1, 1);
                     node.widgets.splice(positiveIndex + 1, 0, addPosBtn);
                 }
+                
+                // Add invisible spacer widget after button for collapsed state spacing
+                const posSpacer = node.addWidget("text", "pos_spacer_widget", "");
+                posSpacer.computedHeight = 0; // Initially no height
+                posSpacer.draw = () => {}; // Don't render anything
+                if (posSpacer.element) {
+                    posSpacer.element.style.display = 'none';
+                }
+                if (positiveIndex >= 0) {
+                    node.widgets.splice(node.widgets.length - 1, 1);
+                    node.widgets.splice(positiveIndex + 2, 0, posSpacer);
+                }
             }
             
             // Add "Add Wildcard" button for negative prompt (after negative_prompt widget)
@@ -318,29 +479,85 @@ app.registerExtension({
                     node.widgets.splice(node.widgets.length - 1, 1);
                     node.widgets.splice(negativeIndex + 1, 0, addNegBtn);
                 }
+                
+                // Add invisible spacer widget after button for collapsed state spacing
+                const negSpacer = node.addWidget("text", "neg_spacer_widget", "");
+                negSpacer.computedHeight = 0; // Initially no height
+                negSpacer.draw = () => {}; // Don't render anything
+                if (negSpacer.element) {
+                    negSpacer.element.style.display = 'none';
+                }
+                if (negativeIndex >= 0) {
+                    node.widgets.splice(node.widgets.length - 1, 1);
+                    node.widgets.splice(negativeIndex + 2, 0, negSpacer);
+                }
             }
             
-            // Add Save button
-            const saveBtn = node.addWidget("button", "save_prompt_btn", "Save Prompts", async () => {
-                const name = nameWidget ? nameWidget.value : "";
+            // Guard to prevent name callback firing during programmatic load
+            let suppressNameCallback = false;
+
+            // Shared save logic for Dual node
+            const performDualSave = async (force) => {
+                const name = nameWidget ? nameWidget.value.trim() : "";
                 if (!name) {
                     showNotification("Please enter a name to save the prompts");
                     return;
                 }
-                
                 const positive = positiveWidget ? positiveWidget.value : "";
                 const negative = negativeWidget ? negativeWidget.value : "";
-                
-                const result = await PromptDrafterAPI.saveDualPrompt(name, positive, negative);
+                const result = await PromptDrafterAPI.saveDualPrompt(name, positive, negative, force);
                 if (result.success) {
-                    // Refresh the load dropdown silently
-                    await refreshDualPromptList(node);
+                    await refreshAndSelectDual(node, name);
+                    flashButton(saveBtn, "Saved!", "Save Prompts");
+                } else if (result.already_exists) {
+                    showConfirmDialog(
+                        `A prompt named "${name}" already exists. Overwrite it?`,
+                        async () => {
+                            // Overwrite confirmed
+                            const forceResult = await PromptDrafterAPI.saveDualPrompt(name, positive, negative, true);
+                            if (forceResult.success) {
+                                await refreshAndSelectDual(node, name);
+                                flashButton(saveBtn, "Saved!", "Save Prompts");
+                            }
+                        },
+                        () => {
+                            // User cancelled — clear the name field to avoid confusion
+                            suppressNameCallback = true;
+                            if (nameWidget) nameWidget.value = "";
+                            suppressNameCallback = false;
+                            flashButton(saveBtn, "Not Saved", "Save Prompts");
+                        }
+                    );
                 }
+            };
+
+            // Add Save button
+            const saveBtn = node.addWidget("button", "save_prompt_btn", "Save Prompts", async () => {
+                const name = nameWidget ? nameWidget.value.trim() : "";
+                // If the name matches what's already loaded, skip the exists check (intentional overwrite)
+                const alreadyLoaded = loadWidget && loadWidget.value && loadWidget.value === name;
+                await performDualSave(alreadyLoaded);
             });
             if (saveBtn) {
                 saveBtn.label = "Save Prompts";
             }
-            
+
+            // When the name field is changed, reset the dropdown and trigger save
+            if (nameWidget) {
+                const originalNameCallback = nameWidget.callback;
+                nameWidget.callback = async (value) => {
+                    if (suppressNameCallback) return;
+                    if (originalNameCallback) originalNameCallback(value);
+                    // Reset dropdown first to reflect unsaved state
+                    if (loadWidget) {
+                        loadWidget.value = "";
+                        app.graph.setDirtyCanvas(true, true);
+                    }
+                    // Entering a name implies intent to save — always check for overwrite
+                    await performDualSave(false);
+                };
+            }
+
             // Handle load dropdown change
             if (loadWidget) {
                 const originalCallback = loadWidget.callback;
@@ -352,7 +569,10 @@ app.registerExtension({
                         if (result.success && result.data) {
                             if (positiveWidget) positiveWidget.value = result.data.positive || "";
                             if (negativeWidget) negativeWidget.value = result.data.negative || "";
+                            // Suppress name callback so loading doesn't trigger a save
+                            suppressNameCallback = true;
                             if (nameWidget) nameWidget.value = result.data.name || value;
+                            suppressNameCallback = false;
                             
                             // Update wildcard ports (no resize)
                             debouncedUpdatePorts();
@@ -363,50 +583,145 @@ app.registerExtension({
             
             // Initial port update
             setTimeout(debouncedUpdatePorts, 100);
+            
+            // ========== COLLAPSE BUTTON CLICK HANDLER ==========
+            // Override onMouseDown to detect clicks on toggle buttons
+            const originalOnMouseDown = node.onMouseDown;
+            node.onMouseDown = function(e, localPos, graphCanvas) {
+                // Check if click is on positive toggle button
+                if (node.positiveToggleBounds) {
+                    const b = node.positiveToggleBounds;
+                    if (localPos[0] >= b.x && localPos[0] <= b.x + b.width &&
+                        localPos[1] >= b.y && localPos[1] <= b.y + b.height) {
+                        node.togglePositiveCollapse();
+                        return true; // Consume the event
+                    }
+                }
+                
+                // Check if click is on negative toggle button
+                if (node.negativeToggleBounds) {
+                    const b = node.negativeToggleBounds;
+                    if (localPos[0] >= b.x && localPos[0] <= b.x + b.width &&
+                        localPos[1] >= b.y && localPos[1] <= b.y + b.height) {
+                        node.toggleNegativeCollapse();
+                        return true; // Consume the event
+                    }
+                }
+                
+                // Call original handler if exists
+                if (originalOnMouseDown) {
+                    return originalOnMouseDown.call(this, e, localPos, graphCanvas);
+                }
+            };
         };
-        
-        // Custom drawing for colored borders (DualPromptDrafter)
+        // Custom drawing for colored borders and collapse/expand buttons (DualPromptDrafter)
         const onDrawForeground = nodeType.prototype.onDrawForeground;
         nodeType.prototype.onDrawForeground = function(ctx) {
+            // Call original onDrawForeground if it exists
             if (onDrawForeground) {
                 onDrawForeground.apply(this, arguments);
             }
             
-            // Don't draw outlines if node is collapsed
+            // Don't draw custom elements if node is collapsed
             if (this.collapsed) return;
             
-            // Draw colored borders around text widgets that have borderColor set
+            // Re-enforce the measured collapsed height every frame.
+            const posW = this.widgets ? this.widgets.find(w => w.name === "positive_prompt") : null;
+            const negW = this.widgets ? this.widgets.find(w => w.name === "negative_prompt") : null;
+            if (posW && this.positiveCollapsed && posW._collapsedActualHeight) {
+                posW.computedHeight = posW._collapsedActualHeight;
+            }
+            if (negW && this.negativeCollapsed && negW._collapsedActualHeight) {
+                negW.computedHeight = negW._collapsedActualHeight;
+            }
+            
+            const TOGGLE_BTN_SIZE = 20;
+            // Button is centered on the TOP border line of each widget,
+            // so it sits half above / half below the border — always on top of the widget fill.
+            const TOGGLE_BTN_RIGHT_OFFSET = 28; // distance from right edge of node
+            
             for (const widget of this.widgets || []) {
-                if (widget.borderColor) {
-                    // Get widget position
-                    let widgetY = widget.last_y;
-                    if (widgetY === undefined || widgetY === null) continue;
-                    
-                    // Use actual computed height with 6px margins on all sides
-                    const widgetHeight = Math.max(20, (widget.computedHeight || 40) - 12);
-                    const widgetX = 6;
-                    const widgetWidth = this.size[0] - 12;
-                    
-                    ctx.save();
-                    ctx.strokeStyle = widget.borderColor;
-                    ctx.lineWidth = 3;
-                    ctx.strokeRect(widgetX, widgetY + 6, widgetWidth, widgetHeight);
-                    ctx.restore();
+                const widgetY = widget.last_y;
+                if (widgetY === undefined || widgetY === null) continue;
+                if (!widget.borderColor) continue;
+
+                const widgetHeight = Math.max(20, (widget.computedHeight || 40) - 12);
+                const widgetX = 6;
+                const widgetWidth = this.size[0] - 12;
+                
+                // Draw colored border
+                ctx.save();
+                ctx.strokeStyle = widget.borderColor;
+                ctx.lineWidth = 3;
+                ctx.strokeRect(widgetX, widgetY + 6, widgetWidth, widgetHeight);
+                ctx.restore();
+                
+                // Button is centered on the top border line of the widget
+                const borderTopY = widgetY + 6; // the y of the top border line
+                const btnX = widgetX + widgetWidth - TOGGLE_BTN_RIGHT_OFFSET;
+                const btnY = borderTopY - TOGGLE_BTN_SIZE / 2; // straddle the border line
+                
+                const isPositive = widget.name === "positive_prompt";
+                const isCollapsed = isPositive ? this.positiveCollapsed : this.negativeCollapsed;
+                
+                // Store button bounds for click detection (in node-local coords)
+                const bounds = { x: btnX, y: btnY, width: TOGGLE_BTN_SIZE, height: TOGGLE_BTN_SIZE };
+                if (isPositive) {
+                    this.positiveToggleBounds = bounds;
+                } else {
+                    this.negativeToggleBounds = bounds;
                 }
+                
+                ctx.save();
+                
+                // Button background — solid dark fill so it covers whatever is behind it
+                ctx.fillStyle = "#1a1a1a";
+                ctx.beginPath();
+                ctx.roundRect(btnX, btnY, TOGGLE_BTN_SIZE, TOGGLE_BTN_SIZE, 4);
+                ctx.fill();
+                
+                // Button border in the widget's accent color
+                ctx.strokeStyle = widget.borderColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                // Draw chevron
+                ctx.fillStyle = "#ffffff";
+                const cx = btnX + TOGGLE_BTN_SIZE / 2;
+                const cy = btnY + TOGGLE_BTN_SIZE / 2;
+                
+                ctx.beginPath();
+                if (isCollapsed) {
+                    // ▶ right-pointing
+                    ctx.moveTo(cx - 3, cy - 5);
+                    ctx.lineTo(cx + 4, cy);
+                    ctx.lineTo(cx - 3, cy + 5);
+                } else {
+                    // ▼ down-pointing
+                    ctx.moveTo(cx - 5, cy - 3);
+                    ctx.lineTo(cx + 5, cy - 3);
+                    ctx.lineTo(cx, cy + 4);
+                }
+                ctx.closePath();
+                ctx.fill();
+                
+                ctx.restore();
             }
         };
     }
 });
 
 /**
- * Refresh the dual prompt load dropdown
+ * Refresh the dual prompt load dropdown and select the given name.
  */
-async function refreshDualPromptList(node) {
+async function refreshAndSelectDual(node, name) {
     const loadWidget = node.widgets.find(w => w.name === "load_prompt");
     if (loadWidget) {
         const result = await PromptDrafterAPI.listDualPrompts();
         if (result.success) {
             loadWidget.options.values = ["", ...result.prompts];
+            loadWidget.value = name;
+            app.graph.setDirtyCanvas(true, true);
         }
     }
 }
@@ -486,25 +801,69 @@ app.registerExtension({
                 }
             }
             
-            // Add Save button
-            const saveBtn = node.addWidget("button", "save_prompt_btn", "Save Prompt", async () => {
-                const name = nameWidget ? nameWidget.value : "";
+            // Guard to prevent name callback firing during programmatic load
+            let suppressNameCallback = false;
+
+            // Shared save logic for Single node
+            const performSingleSave = async (force) => {
+                const name = nameWidget ? nameWidget.value.trim() : "";
                 if (!name) {
                     showNotification("Please enter a name to save the prompt");
                     return;
                 }
-                
                 const prompt = promptWidget ? promptWidget.value : "";
-                
-                const result = await PromptDrafterAPI.saveSinglePrompt(name, prompt);
+                const result = await PromptDrafterAPI.saveSinglePrompt(name, prompt, force);
                 if (result.success) {
-                    await refreshSinglePromptList(node);
+                    await refreshAndSelectSingle(node, name);
+                    flashButton(saveBtn, "Saved!", "Save Prompt");
+                } else if (result.already_exists) {
+                    showConfirmDialog(
+                        `A prompt named "${name}" already exists. Overwrite it?`,
+                        async () => {
+                            // Overwrite confirmed
+                            const forceResult = await PromptDrafterAPI.saveSinglePrompt(name, prompt, true);
+                            if (forceResult.success) {
+                                await refreshAndSelectSingle(node, name);
+                                flashButton(saveBtn, "Saved!", "Save Prompt");
+                            }
+                        },
+                        () => {
+                            // User cancelled — clear the name field to avoid confusion
+                            suppressNameCallback = true;
+                            if (nameWidget) nameWidget.value = "";
+                            suppressNameCallback = false;
+                            flashButton(saveBtn, "Not Saved", "Save Prompt");
+                        }
+                    );
                 }
+            };
+
+            // Add Save button
+            const saveBtn = node.addWidget("button", "save_prompt_btn", "Save Prompt", async () => {
+                const name = nameWidget ? nameWidget.value.trim() : "";
+                const alreadyLoaded = loadWidget && loadWidget.value && loadWidget.value === name;
+                await performSingleSave(alreadyLoaded);
             });
             if (saveBtn) {
                 saveBtn.label = "Save Prompt";
             }
-            
+
+            // When the name field is changed, reset the dropdown and trigger save
+            if (nameWidget) {
+                const originalNameCallback = nameWidget.callback;
+                nameWidget.callback = async (value) => {
+                    if (suppressNameCallback) return;
+                    if (originalNameCallback) originalNameCallback(value);
+                    // Reset dropdown first to reflect unsaved state
+                    if (loadWidget) {
+                        loadWidget.value = "";
+                        app.graph.setDirtyCanvas(true, true);
+                    }
+                    // Entering a name implies intent to save — always check for overwrite
+                    await performSingleSave(false);
+                };
+            }
+
             // Handle load dropdown change
             if (loadWidget) {
                 const originalCallback = loadWidget.callback;
@@ -515,7 +874,10 @@ app.registerExtension({
                         const result = await PromptDrafterAPI.loadSinglePrompt(value);
                         if (result.success && result.data) {
                             if (promptWidget) promptWidget.value = result.data.prompt || "";
+                            // Suppress name callback so loading doesn't trigger a save
+                            suppressNameCallback = true;
                             if (nameWidget) nameWidget.value = result.data.name || value;
+                            suppressNameCallback = false;
                             
                             debouncedUpdatePorts();
                         }
@@ -538,35 +900,37 @@ app.registerExtension({
             if (this.collapsed) return;
             
             for (const widget of this.widgets || []) {
+                const widgetY = widget.last_y;
+                if (widgetY === undefined || widgetY === null) continue;
+
+                // Draw colored borders around text widgets
                 if (widget.borderColor) {
-                    let widgetY = widget.last_y;
-                    if (widgetY === undefined || widgetY === null) continue;
-                    
-                    // Use actual computed height with 6px margins on all sides
                     const widgetHeight = Math.max(20, (widget.computedHeight || 40) - 12);
                     const widgetX = 6;
                     const widgetWidth = this.size[0] - 12;
-                    
                     ctx.save();
                     ctx.strokeStyle = widget.borderColor;
                     ctx.lineWidth = 3;
                     ctx.strokeRect(widgetX, widgetY + 6, widgetWidth, widgetHeight);
                     ctx.restore();
                 }
+
             }
         };
     }
 });
 
 /**
- * Refresh the single prompt load dropdown
+ * Refresh the single prompt load dropdown and select the given name.
  */
-async function refreshSinglePromptList(node) {
+async function refreshAndSelectSingle(node, name) {
     const loadWidget = node.widgets.find(w => w.name === "load_prompt");
     if (loadWidget) {
         const result = await PromptDrafterAPI.listSinglePrompts();
         if (result.success) {
             loadWidget.options.values = ["", ...result.prompts];
+            loadWidget.value = name;
+            app.graph.setDirtyCanvas(true, true);
         }
     }
 }
@@ -643,25 +1007,69 @@ app.registerExtension({
                 };
             }
             
-            // Add Save button
-            const saveBtn = node.addWidget("button", "save_wildcard_btn", "Save Wildcards", async () => {
-                const name = nameWidget ? nameWidget.value : "";
+            // Guard to prevent name callback firing during programmatic load
+            let suppressNameCallback = false;
+
+            // Shared save logic for Wildcard node
+            const performWildcardSave = async (force) => {
+                const name = nameWidget ? nameWidget.value.trim() : "";
                 if (!name) {
                     showNotification("Please enter a name to save the wildcards");
                     return;
                 }
-                
                 const rawText = valuesWidget ? valuesWidget.value : "";
-                
-                const result = await PromptDrafterAPI.saveWildcard(name, rawText);
+                const result = await PromptDrafterAPI.saveWildcard(name, rawText, force);
                 if (result.success) {
-                    await refreshWildcardList(node);
+                    await refreshAndSelectWildcard(node, name);
+                    flashButton(saveBtn, "Saved!", "Save Wildcards");
+                } else if (result.already_exists) {
+                    showConfirmDialog(
+                        `A wildcard named "${name}" already exists. Overwrite it?`,
+                        async () => {
+                            // Overwrite confirmed
+                            const forceResult = await PromptDrafterAPI.saveWildcard(name, rawText, true);
+                            if (forceResult.success) {
+                                await refreshAndSelectWildcard(node, name);
+                                flashButton(saveBtn, "Saved!", "Save Wildcards");
+                            }
+                        },
+                        () => {
+                            // User cancelled — clear the name field to avoid confusion
+                            suppressNameCallback = true;
+                            if (nameWidget) nameWidget.value = "";
+                            suppressNameCallback = false;
+                            flashButton(saveBtn, "Not Saved", "Save Wildcards");
+                        }
+                    );
                 }
+            };
+
+            // Add Save button
+            const saveBtn = node.addWidget("button", "save_wildcard_btn", "Save Wildcards", async () => {
+                const name = nameWidget ? nameWidget.value.trim() : "";
+                const alreadyLoaded = loadWidget && loadWidget.value && loadWidget.value === name;
+                await performWildcardSave(alreadyLoaded);
             });
             if (saveBtn) {
                 saveBtn.label = "Save Wildcards";
             }
-            
+
+            // When the name field is changed, reset the dropdown and trigger save
+            if (nameWidget) {
+                const originalNameCallback = nameWidget.callback;
+                nameWidget.callback = async (value) => {
+                    if (suppressNameCallback) return;
+                    if (originalNameCallback) originalNameCallback(value);
+                    // Reset dropdown first to reflect unsaved state
+                    if (loadWidget) {
+                        loadWidget.value = "";
+                        app.graph.setDirtyCanvas(true, true);
+                    }
+                    // Entering a name implies intent to save — always check for overwrite
+                    await performWildcardSave(false);
+                };
+            }
+
             // Handle load dropdown change
             if (loadWidget) {
                 const originalCallback = loadWidget.callback;
@@ -672,7 +1080,10 @@ app.registerExtension({
                         const result = await PromptDrafterAPI.loadWildcard(value);
                         if (result.success && result.data) {
                             if (valuesWidget) valuesWidget.value = result.data.raw_text || "";
+                            // Suppress name callback so loading doesn't trigger a save
+                            suppressNameCallback = true;
                             if (nameWidget) nameWidget.value = result.data.name || value;
+                            suppressNameCallback = false;
                             
                             updateFixedIndexRange();
                         }
@@ -696,19 +1107,30 @@ app.registerExtension({
             if (this.collapsed) return;
             
             for (const widget of this.widgets || []) {
+                const widgetY = widget.last_y;
+                if (widgetY === undefined || widgetY === null) continue;
+
+                // Draw colored borders around text widgets
                 if (widget.borderColor) {
-                    let widgetY = widget.last_y;
-                    if (widgetY === undefined || widgetY === null) continue;
-                    
-                    // Use actual computed height with 6px margins on all sides
                     const widgetHeight = Math.max(20, (widget.computedHeight || 40) - 12);
                     const widgetX = 6;
                     const widgetWidth = this.size[0] - 12;
-                    
                     ctx.save();
                     ctx.strokeStyle = widget.borderColor;
                     ctx.lineWidth = 3;
                     ctx.strokeRect(widgetX, widgetY + 6, widgetWidth, widgetHeight);
+                    ctx.restore();
+                }
+
+                // Draw coloured label text over button widgets when flashTextColor is set
+                if (widget.flashTextColor && widget.label && widget.type === "button") {
+                    const btnH = LiteGraph.NODE_WIDGET_HEIGHT || 20;
+                    ctx.save();
+                    ctx.fillStyle = widget.flashTextColor;
+                    ctx.font = `${LiteGraph.NODE_SUBTEXT_SIZE || 12}px Arial`;
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText(widget.label, this.size[0] * 0.5, widgetY + btnH * 0.5);
                     ctx.restore();
                 }
             }
@@ -717,14 +1139,16 @@ app.registerExtension({
 });
 
 /**
- * Refresh the wildcard load dropdown
+ * Refresh the wildcard load dropdown and select the given name.
  */
-async function refreshWildcardList(node) {
+async function refreshAndSelectWildcard(node, name) {
     const loadWidget = node.widgets.find(w => w.name === "load_wildcard");
     if (loadWidget) {
         const result = await PromptDrafterAPI.listWildcards();
         if (result.success) {
             loadWidget.options.values = ["", ...result.wildcards];
+            loadWidget.value = name;
+            app.graph.setDirtyCanvas(true, true);
         }
     }
 }

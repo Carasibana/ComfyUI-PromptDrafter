@@ -45,7 +45,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
 WEB_DIRECTORY = "./js"
 
 # Version info
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 # ============================================================================
@@ -57,13 +57,18 @@ async def save_dual_prompt(request):
     """Save a dual prompt combination."""
     try:
         data = await request.json()
-        name = data.get("name", "")
+        name = data.get("name", "").strip()
         positive = data.get("positive", "")
         negative = data.get("negative", "")
-        
+        force = data.get("force", False)
+
         if not name:
             return web.json_response({"success": False, "message": "Name is required"})
-        
+
+        if not force and FileManager.prompt_exists("dual_prompts", name):
+            return web.json_response({"success": False, "already_exists": True,
+                                      "message": f"A prompt named '{name}' already exists"})
+
         result = DualPromptDrafterAPI.save_prompt(name, positive, negative)
         return web.json_response(result)
     except Exception as e:
@@ -113,12 +118,17 @@ async def save_single_prompt(request):
     """Save a single prompt."""
     try:
         data = await request.json()
-        name = data.get("name", "")
+        name = data.get("name", "").strip()
         prompt = data.get("prompt", "")
-        
+        force = data.get("force", False)
+
         if not name:
             return web.json_response({"success": False, "message": "Name is required"})
-        
+
+        if not force and FileManager.prompt_exists("single_prompts", name):
+            return web.json_response({"success": False, "already_exists": True,
+                                      "message": f"A prompt named '{name}' already exists"})
+
         result = SinglePromptDrafterAPI.save_prompt(name, prompt)
         return web.json_response(result)
     except Exception as e:
@@ -168,12 +178,17 @@ async def save_wildcard(request):
     """Save a wildcard list."""
     try:
         data = await request.json()
-        name = data.get("name", "")
+        name = data.get("name", "").strip()
         raw_text = data.get("raw_text", "")
-        
+        force = data.get("force", False)
+
         if not name:
             return web.json_response({"success": False, "message": "Name is required"})
-        
+
+        if not force and FileManager.prompt_exists("wildcards", name):
+            return web.json_response({"success": False, "already_exists": True,
+                                      "message": f"A wildcard named '{name}' already exists"})
+
         result = WildcardNodeAPI.save_wildcard(name, raw_text)
         return web.json_response(result)
     except Exception as e:
