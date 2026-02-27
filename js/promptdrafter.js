@@ -6,6 +6,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { ComfyDialog } from "../../scripts/ui.js";
+import { ComfyWidgets } from "../../scripts/widgets.js";
 
 // ============================================================================
 // Constants
@@ -1239,6 +1240,54 @@ app.registerExtension({
             
             // Initial setup - remove extra inputs
             updateInputs();
+        };
+    }
+});
+
+// ============================================================================
+// Node Registration: Prompt De-Dupe
+// ============================================================================
+
+app.registerExtension({
+    name: "PromptDrafter.PromptDeDupe",
+
+    async beforeRegisterNodeDef(nodeType, nodeData, app) {
+        if (nodeData.name !== "PromptDeDupe") return;
+
+        // Override node display name
+        nodeData.display_name = "Prompt De-Dupe - PromptDrafter";
+        if (nodeType.prototype) {
+            nodeType.prototype.title = "Prompt De-Dupe - PromptDrafter";
+        }
+
+        // On node creation, add a read-only STRING preview widget
+        const onNodeCreated = nodeType.prototype.onNodeCreated;
+        nodeType.prototype.onNodeCreated = function() {
+            onNodeCreated?.apply(this, arguments);
+            // Create a proper STRING widget (same type as ComfyUI's built-in text preview nodes)
+            this._dedupePreviewWidget = ComfyWidgets["STRING"](
+                this,
+                "dedupe_preview",
+                ["STRING", { multiline: true }],
+                app
+            ).widget;
+            this._dedupePreviewWidget.inputEl.readOnly = true;
+            this._dedupePreviewWidget.inputEl.style.opacity = "0.8";
+            this._dedupePreviewWidget.inputEl.style.fontSize = "11px";
+            this._dedupePreviewWidget.inputEl.style.fontFamily = "monospace";
+            this._dedupePreviewWidget.inputEl.style.border = "1px solid #555";
+            this._dedupePreviewWidget.inputEl.placeholder = "(run workflow to preview output)";
+            // Don't serialize this widget's value into the workflow
+            this._dedupePreviewWidget.serializeValue = async () => "";
+        };
+
+        // On execution, populate the preview widget with the cleaned output
+        const onExecuted = nodeType.prototype.onExecuted;
+        nodeType.prototype.onExecuted = function(message) {
+            onExecuted?.apply(this, arguments);
+            if (message?.text?.[0] !== undefined) {
+                this._dedupePreviewWidget.value = message.text[0];
+            }
         };
     }
 });

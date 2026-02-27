@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.1.0-blue)
+![Version](https://img.shields.io/badge/version-1.2.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -15,6 +15,7 @@ A custom node pack for ComfyUI that provides an intuitive prompt drafting, savin
 - **Single Prompt Drafter**: Flexible single prompt field (silver) for either positive or negative use
 - **Wildcard Node**: Create and manage wildcard value lists with multiple output modes
 - **Prompt Combiner**: Combine multiple strings with smart comma handling (up to 25 inputs)
+- **Prompt De-Dupe**: Remove duplicate tags and phrases from prompts with intelligent conflict resolution
 - **Dynamic Wildcard Ports**: Automatically creates input ports based on `{wildcard_name}` patterns in your text
 - **Save/Load System**: Save and load prompt combinations and wildcards as JSON files
 - **Add Wildcard Buttons**: Convenient buttons to insert numbered wildcard placeholders (`{wildcard_01}`, `{wildcard_02}`, etc.)
@@ -129,6 +130,44 @@ A utility node for combining multiple strings with smart comma handling. Perfect
 - Input 2: `"portrait of a woman"`
 - Input 3: `", detailed eyes"`
 - Output: `"masterpiece, best quality, portrait of a woman, detailed eyes"`
+
+### Prompt De-Dupe - PromptDrafter
+
+An intelligent de-duplication node that removes duplicate tags and phrases from prompts while intelligently resolving conflicts in weights and formatting.
+
+**Inputs:**
+- `input_string` (text): The prompt string to de-duplicate
+- `force_underscores` (boolean, default: False): Replace spaces with `_` in tags only
+- `prose_threshold` (int 1-20, default: 4): Word count threshold above which text is classified as prose
+- `prefer_specified_weights` (boolean, default: True): Explicit weights beat implicit 1.0 values
+- `remove_spaces_around_commas` (boolean, default: True): Normalize comma and semicolon spacing
+
+**Outputs:**
+- `cleaned_string` (string): The de-duplicated prompt
+- `removed_items` (string): Log of all duplicates and merges performed
+- `duplicate_count` (int): Number of duplicates resolved
+
+**Features:**
+- **Intelligent tag matching**: Identifies duplicate Booru tags, natural language prose, and weighted expressions
+- **Weight conflict resolution**: Automatically resolves conflicts between explicit weights (`:1.2`) and implicit weights
+- **Grouped bracket handling**: Intelligently de-groups complex expressions when weights conflict
+- **Prose scanning**: Finds tags embedded in natural language sentences and consolidates them
+- **Zone-based processing**: Supports `BREAK` and `AND` keywords to process independent prompt zones
+- **Special syntax protection**: Preserves wildcards, LoRA references, prompt scheduling syntax, and nested brackets
+- **Detailed logging**: Full console output showing all merges, consumed tags, and structural changes
+- **Underscore preference**: Remembers and prefers underscores when encountered in any duplicate instance
+
+**Example:**
+```
+Input:  "blue_eyes, tall, blonde hair, blue eyes, dress, (blue eyes:1.2)"
+Output: "blue_eyes, tall, blonde hair, dress, (blue_eyes:1.2)"
+```
+
+The De-Dupe node is especially useful when:
+- Combining multiple prompt templates
+- Working with stacked LoRAs that each add similar tags
+- Building complex multi-concept prompts
+- Cleaning up prompts before final generation
 
 ## Wildcards
 
@@ -260,6 +299,18 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.2.0
+- **NEW: Prompt De-Dupe Node** - Advanced de-duplication engine for prompts
+  - Removes duplicate tags, phrases, and weighted expressions
+  - Intelligent weight conflict resolution (explicit vs implicit)
+  - Grouped bracket de-grouping for complex expressions
+  - Prose scanning to find and consolidate tags within natural language text
+  - Zone-based processing with `BREAK` and `AND` delimiters
+  - Special syntax protection: wildcards, LoRA references, prompt scheduling, nested brackets
+  - Configurable underscore handling and weight resolution strategy
+  - Comprehensive console logging of all deduplication operations
+  - Fully tested with 21+ test cases covering all design specifications
 
 ### v1.1.0
 - Added collapse/expand functionality to Dual Prompt node text fields

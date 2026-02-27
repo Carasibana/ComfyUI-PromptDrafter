@@ -7,6 +7,7 @@ Nodes:
 - Single Prompt Drafter: Single prompt field for flexible use
 - Wildcard: Create and manage wildcard value lists
 - Prompt Combiner: Combine multiple strings with smart comma handling
+- Prompt De-Dupe: Intelligent de-duplication with weight conflict resolution
 """
 
 import os
@@ -18,6 +19,7 @@ from .nodes.dual_prompt_drafter import DualPromptDrafter, DualPromptDrafterAPI
 from .nodes.single_prompt_drafter import SinglePromptDrafter, SinglePromptDrafterAPI
 from .nodes.wildcard_node import WildcardNode, WildcardNodeAPI
 from .nodes.prompt_combiner import PromptCombiner
+from .nodes.prompt_dedupe import PromptDeDupe
 from .utils.file_manager import FileManager
 from .utils.wildcard_parser import WildcardParser
 
@@ -31,6 +33,7 @@ NODE_CLASS_MAPPINGS = {
     "SinglePromptDrafter": SinglePromptDrafter,
     "Wildcard": WildcardNode,
     "PromptCombiner": PromptCombiner,
+    "PromptDeDupe": PromptDeDupe,
 }
 
 # Display names for nodes in the UI
@@ -39,13 +42,14 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "SinglePromptDrafter": "Single Prompt Drafter",
     "Wildcard": "Wildcard",
     "PromptCombiner": "Prompt Combiner",
+    "PromptDeDupe": "Prompt De-Dupe",
 }
 
 # Tell ComfyUI where to find the web files
 WEB_DIRECTORY = "./js"
 
 # Version info
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 # ============================================================================
