@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.2.2-blue)
+![Version](https://img.shields.io/badge/version-1.3.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -12,6 +12,7 @@ A custom node pack for ComfyUI that provides an intuitive prompt drafting, savin
 ## Features
 
 - **Dual Prompt Drafter**: Main node with separate positive (green) and negative (red) prompt fields
+- **Dual Prompts + Loaded Loras**: Extended dual prompt node with LoRA management and LoRA Manager integration
 - **Single Prompt Drafter**: Flexible single prompt field (silver) for either positive or negative use
 - **Wildcard Node**: Create and manage wildcard value lists with multiple output modes
 - **Prompt Combiner**: Combine multiple strings with smart comma handling (up to 25 inputs)
@@ -71,6 +72,35 @@ The main node for creating prompt combinations with both positive and negative p
 - `negative_prompt` (string): Processed negative prompt
 
 **Collapse/Expand:** Click the arrow button (► or ▼) on the top-right of each text field to collapse or expand it. When collapsed, the text fields shrink to show only the first line, saving vertical space in your workflow. The "Add Wildcard" buttons are automatically hidden when collapsed to prevent overlapping. Collapse one field independently without affecting the other.
+
+### Dual Prompts - PromptDrafter + Loaded Loras
+
+Extended dual prompt node with built-in LoRA management and LoRA Manager integration. Perfect for workflows where you want to save and load LoRA configurations alongside your prompts.
+
+**Inputs:**
+- `positive_prompt` (text): Your positive prompt with green border
+- `negative_prompt` (text): Your negative prompt with red border
+- `lora_string` (text): LoRA string in `<lora:name:strength>` format (widget or wired from LoRA Manager)
+- `push_lora_on_load` (boolean, default: False): Enable to push saved LoRA state to a connected LoRA Manager node on prompt load
+- `positive_prefix`, `positive_suffix`, `negative_prefix`, `negative_suffix` (optional strings): Prefix/suffix modifiers
+- `prompt_name` (string): Name for saving/loading the prompt and LoRA combination
+- `load_prompt` (dropdown): Select a saved prompt+LoRA combination to load
+- Dynamic `wildcard_*` inputs: Automatically created based on wildcards in your text
+
+**Outputs:**
+- `positive_prompt` (string): Processed positive prompt
+- `negative_prompt` (string): Processed negative prompt
+- `loaded_loras` (string): The LoRA string for reference or logging
+- `lora_stack` (LORA_STACK): Parsed LoRA stack compatible with LoRA Manager nodes
+
+**Features:**
+- Save and load prompt+LoRA combinations as a unit
+- Supports all wildcard features of the standard Dual Prompt node
+- **LoRA Manager Integration:** When `push_lora_on_load` is enabled and a LoRA Manager node's 'loaded_lora's' output is connected to the `lora_string` text field's input:
+  - **Load Phase:** Saved LoRA state is pushed upstream to the connected LoRA Manager node
+  - **Modification Phase:** Changes made in the LoRA Manager are captured when you run your workflow
+  - **Save Phase:** Updated LoRA configuration flows back into this node and can be re-saved
+  - This allows you to manage LoRAs in the LoRA Manager node while keeping the prompt+LoRA combination saved as a unit
 
 ### Single Prompt - PromptDrafter
 
@@ -289,6 +319,7 @@ The pack comes with example saved prompts and wildcards:
 
 - ComfyUI (latest version recommended)
 - Works with Dynamic Prompts extension (use `dynamic_prompts` output mode)
+- **Dual Prompts + Loaded Loras** node integrates with [ComfyUI-Lora-Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) for bidirectional LoRA state management
 
 ## Contributing
 
@@ -299,6 +330,14 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.3.0
+- **NEW: Dual Prompts - PromptDrafter + Loaded Loras Node** - Extended dual prompt node with LoRA management
+  - Save and load LoRA configurations alongside prompt combinations
+  - Bi-directional LoRA state sync with LoRA Manager nodes
+  - `push_lora_on_load` option to automatically push saved LoRAs to connected LoRA Manager on prompt load
+  - Outputs parsed LORA_STACK for seamless LoRA Manager integration
+  - Supports all wildcard features of the standard Dual Prompt node
 
 ### v1.2.2
 - **Bugfix: Prompt De-Dupe Node** - Fixed LoRA duplicate detection failing when LoRA tags had no comma separator between them

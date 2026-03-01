@@ -191,6 +191,26 @@ const PromptDrafterAPI = {
         return await response.json();
     },
 
+    // Dual Lora Prompt API
+    async saveDualLoraPrompt(name, positive, negative, loadedLoras, force = false) {
+        const response = await api.fetchApi("/promptdrafter/dual_lora/save", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, positive, negative, loaded_loras: loadedLoras, force })
+        });
+        return await response.json();
+    },
+
+    async loadDualLoraPrompt(name) {
+        const response = await api.fetchApi(`/promptdrafter/dual_lora/load/${encodeURIComponent(name)}`);
+        return await response.json();
+    },
+
+    async listDualLoraPrompts() {
+        const response = await api.fetchApi("/promptdrafter/dual_lora/list");
+        return await response.json();
+    },
+
     async getWildcardCount(rawText) {
         const response = await api.fetchApi("/promptdrafter/wildcard/count", {
             method: "POST",
@@ -1304,6 +1324,482 @@ app.registerExtension({
             onExecuted?.apply(this, arguments);
             if (message?.text?.[0] !== undefined) {
                 this._dedupePreviewWidget.value = message.text[0];
+            }
+        };
+    }
+});
+
+// ============================================================================
+// Node Registration: Dual Lora Prompt Drafter
+// ============================================================================
+
+/**
+ * Refresh the dual-lora prompt load dropdown and select the given name.
+ */
+async function refreshAndSelectDualLora(node, name) {
+    const loadWidget = node.widgets.find(w => w.name === "load_prompt");
+    if (loadWidget) {
+        const result = await PromptDrafterAPI.listDualLoraPrompts();
+        if (result.success) {
+            loadWidget.options.values = ["", ...result.prompts];
+            loadWidget.value = name;
+            app.graph.setDirtyCanvas(true, true);
+        }
+    }
+}
+
+app.registerExtension({
+    name: "PromptDrafter.DualLoraPromptDrafter",
+
+    async beforeRegisterNodeDef(nodeType, nodeData, app) {
+        if (nodeData.name !== "DualLoraPromptDrafter") return;
+
+        // Override node display name
+        nodeData.display_name = "Dual Prompts - PromptDrafter + Loaded Loras";
+        if (nodeType.prototype) {
+            nodeType.prototype.title = "Dual Prompts - PromptDrafter + Loaded Loras";
+        }
+
+        const onNodeCreated = nodeType.prototype.onNodeCreated;
+        nodeType.prototype.onNodeCreated = function() {
+            if (onNodeCreated) {
+                onNodeCreated.apply(this, arguments);
+            }
+
+            const node = this;
+
+            // Find text widgets
+            const positiveWidget  = node.widgets.find(w => w.name === "positive_prompt");
+            const negativeWidget  = node.widgets.find(w => w.name === "negative_prompt");
+            const lorasWidget     = node.widgets.find(w => w.name === "lora_string");
+            const pushLoraWidget  = node.widgets.find(w => w.name === "push_lora_on_load");
+            const nameWidget      = node.widgets.find(w => w.name === "prompt_name");
+            const loadWidget      = node.widgets.find(w => w.name === "load_prompt");
+
+            // Set border colors for the two prompt fields only
+            if (positiveWidget) positiveWidget.borderColor = COLORS.border.positive;
+            if (negativeWidget)  negativeWidget.borderColor  = COLORS.border.negative;
+
+            // Constrain lora_string widget to ~2 lines height
+            if (lorasWidget) {
+                const loraEl = lorasWidget.element || lorasWidget.inputEl;
+                if (loraEl) {
+                    const LORA_HEIGHT = 52;
+                    loraEl.style.setProperty('--comfy-widget-min-height', String(LORA_HEIGHT));
+                    loraEl.style.setProperty('--comfy-widget-max-height', String(LORA_HEIGHT));
+                    loraEl.style.height    = `${LORA_HEIGHT}px`;
+                    loraEl.style.minHeight = `${LORA_HEIGHT}px`;
+                    loraEl.style.maxHeight = `${LORA_HEIGHT}px`;
+                    loraEl.style.overflow  = 'auto';
+                    lorasWidget.computedHeight = LORA_HEIGHT + 20;
+                }
+
+                // Spacer widget inserted immediately after lora_string to push the
+                // boolean toggle down and prevent it overlapping the text field.
+                const loraSpacer = node.addWidget("text", "lora_spacer_widget", "");
+                loraSpacer.computedHeight = 28;
+                loraSpacer.draw = () => {};
+                loraSpacer.serializeValue = async () => "";
+                if (loraSpacer.element) loraSpacer.element.style.display = 'none';
+                const loraIdx = node.widgets.indexOf(lorasWidget);
+                if (loraIdx >= 0) {
+                    // Move the just-added spacer to sit right after lora_string
+                    node.widgets.splice(node.widgets.length - 1, 1);
+                    node.widgets.splice(loraIdx + 1, 0, loraSpacer);
+                }
+            }
+
+
+            // ========== COLLAPSE/EXPAND STATE ==========
+            node.positiveCollapsed = false;
+            node.negativeCollapsed = false;
+            node.positiveOriginalHeight = null;
+            node.negativeOriginalHeight = null;
+            const TOGGLE_BTN_SIZE   = 18;
+            const TOGGLE_BTN_MARGIN = 8;
+            node.positiveToggleBounds = null;
+            node.negativeToggleBounds = null;
+
+            const COLLAPSED_HEIGHT = 50;
+            const BUFFER_VALUE     = 20;
+
+            const applyWidgetHeight = (widget, collapsed) => {
+                const el = widget.element || widget.inputEl;
+                if (collapsed) {
+                    if (el) {
+                        el.style.setProperty('--comfy-widget-min-height', String(COLLAPSED_HEIGHT));
+                        el.style.setProperty('--comfy-widget-max-height', String(COLLAPSED_HEIGHT));
+                        el.style.height    = `${COLLAPSED_HEIGHT}px`;
+                        el.style.minHeight = `${COLLAPSED_HEIGHT}px`;
+                        el.style.maxHeight = `${COLLAPSED_HEIGHT}px`;
+                        el.style.overflow  = 'hidden';
+                        requestAnimationFrame(() => {
+                            const actualH = el.offsetHeight;
+                            widget._collapsedActualHeight = actualH + BUFFER_VALUE;
+                            widget.computedHeight          = actualH + BUFFER_VALUE;
+                            node.setDirtyCanvas(true, true);
+                        });
+                    }
+                    widget._collapsedActualHeight = COLLAPSED_HEIGHT + BUFFER_VALUE;
+                    widget.computedHeight          = COLLAPSED_HEIGHT + BUFFER_VALUE;
+                } else {
+                    if (el) {
+                        el.style.removeProperty('--comfy-widget-min-height');
+                        el.style.removeProperty('--comfy-widget-max-height');
+                        el.style.height    = '';
+                        el.style.minHeight = '';
+                        el.style.maxHeight = '';
+                        el.style.overflow  = '';
+                    }
+                    widget._collapsedActualHeight = null;
+                    if (widget._naturalComputedHeight) {
+                        widget.computedHeight = widget._naturalComputedHeight;
+                    }
+                }
+            };
+
+            node.togglePositiveCollapse = () => {
+                if (!positiveWidget) return;
+                if (!node.positiveCollapsed) {
+                    positiveWidget._naturalComputedHeight = positiveWidget.computedHeight || 100;
+                }
+                node.positiveCollapsed = !node.positiveCollapsed;
+                applyWidgetHeight(positiveWidget, node.positiveCollapsed);
+
+                const addPosBtn  = node.widgets.find(w => w.name === "add_pos_wildcard_btn");
+                const posSpacer  = node.widgets.find(w => w.name === "pos_spacer_widget");
+                if (addPosBtn)  addPosBtn.hidden = node.positiveCollapsed;
+                if (posSpacer)  posSpacer.computedHeight = node.positiveCollapsed ? 35 : 0;
+                node.setDirtyCanvas(true, true);
+            };
+
+            node.toggleNegativeCollapse = () => {
+                if (!negativeWidget) return;
+                if (!node.negativeCollapsed) {
+                    negativeWidget._naturalComputedHeight = negativeWidget.computedHeight || 100;
+                }
+                node.negativeCollapsed = !node.negativeCollapsed;
+                applyWidgetHeight(negativeWidget, node.negativeCollapsed);
+
+                const addNegBtn  = node.widgets.find(w => w.name === "add_neg_wildcard_btn");
+                const negSpacer  = node.widgets.find(w => w.name === "neg_spacer_widget");
+                if (addNegBtn)  addNegBtn.hidden = node.negativeCollapsed;
+                if (negSpacer)  negSpacer.computedHeight = node.negativeCollapsed ? 35 : 0;
+                node.setDirtyCanvas(true, true);
+            };
+
+            // Debounced wildcard port update
+            const debouncedUpdatePorts = debounce(() => {
+                const positiveText = positiveWidget ? positiveWidget.value : "";
+                const negativeText = negativeWidget  ? negativeWidget.value  : "";
+                updateWildcardPorts(node, [positiveText, negativeText]);
+            }, 300);
+
+            node.onTextChange = () => { debouncedUpdatePorts(); };
+
+            if (positiveWidget) {
+                const orig = positiveWidget.callback;
+                positiveWidget.callback = (value) => {
+                    if (orig) orig(value);
+                    node.onTextChange();
+                };
+            }
+            if (negativeWidget) {
+                const orig = negativeWidget.callback;
+                negativeWidget.callback = (value) => {
+                    if (orig) orig(value);
+                    node.onTextChange();
+                };
+            }
+
+            // "Add Wildcard" button for positive prompt
+            if (positiveWidget) {
+                const positiveIndex = node.widgets.indexOf(positiveWidget);
+                const addPosBtn = node.addWidget("button", "add_pos_wildcard_btn", "Add Wildcard to Prompt", () => {
+                    if (positiveWidget) {
+                        const nextWildcard = getNextWildcardPlaceholder(positiveWidget.value);
+                        positiveWidget.value += (positiveWidget.value ? " " : "") + nextWildcard;
+                        if (positiveWidget.callback) positiveWidget.callback(positiveWidget.value);
+                        debouncedUpdatePorts();
+                    }
+                });
+                if (addPosBtn) addPosBtn.label = "Add Wildcard to Prompt";
+                if (positiveIndex >= 0) {
+                    node.widgets.splice(node.widgets.length - 1, 1);
+                    node.widgets.splice(positiveIndex + 1, 0, addPosBtn);
+                }
+                const posSpacer = node.addWidget("text", "pos_spacer_widget", "");
+                posSpacer.computedHeight = 0;
+                posSpacer.draw = () => {};
+                if (posSpacer.element) posSpacer.element.style.display = 'none';
+                if (positiveIndex >= 0) {
+                    node.widgets.splice(node.widgets.length - 1, 1);
+                    node.widgets.splice(positiveIndex + 2, 0, posSpacer);
+                }
+            }
+
+            // "Add Wildcard" button for negative prompt
+            if (negativeWidget) {
+                const negativeIndex = node.widgets.indexOf(negativeWidget);
+                const addNegBtn = node.addWidget("button", "add_neg_wildcard_btn", "Add Wildcard to Prompt", () => {
+                    if (negativeWidget) {
+                        const nextWildcard = getNextWildcardPlaceholder(negativeWidget.value);
+                        negativeWidget.value += (negativeWidget.value ? " " : "") + nextWildcard;
+                        if (negativeWidget.callback) negativeWidget.callback(negativeWidget.value);
+                        debouncedUpdatePorts();
+                    }
+                });
+                if (addNegBtn) addNegBtn.label = "Add Wildcard to Prompt";
+                if (negativeIndex >= 0) {
+                    node.widgets.splice(node.widgets.length - 1, 1);
+                    node.widgets.splice(negativeIndex + 1, 0, addNegBtn);
+                }
+                const negSpacer = node.addWidget("text", "neg_spacer_widget", "");
+                negSpacer.computedHeight = 0;
+                negSpacer.draw = () => {};
+                if (negSpacer.element) negSpacer.element.style.display = 'none';
+                if (negativeIndex >= 0) {
+                    node.widgets.splice(node.widgets.length - 1, 1);
+                    node.widgets.splice(negativeIndex + 2, 0, negSpacer);
+                }
+            }
+
+            // Guard to prevent name callback firing during programmatic load
+            let suppressNameCallback = false;
+
+            // Shared save logic
+            const performDualLoraSave = async (force) => {
+                const name = nameWidget ? nameWidget.value.trim() : "";
+                if (!name) {
+                    showNotification("Please enter a name to save the prompts");
+                    return;
+                }
+                const positive    = positiveWidget ? positiveWidget.value : "";
+                const negative    = negativeWidget  ? negativeWidget.value  : "";
+                const loadedLoras = lorasWidget     ? lorasWidget.value     : "";
+                const result = await PromptDrafterAPI.saveDualLoraPrompt(name, positive, negative, loadedLoras, force);
+                if (result.success) {
+                    await refreshAndSelectDualLora(node, name);
+                    flashButton(saveBtn, "Saved!", "Save Prompts");
+                } else if (result.already_exists) {
+                    showConfirmDialog(
+                        `A prompt named "${name}" already exists. Overwrite it?`,
+                        async () => {
+                            const forceResult = await PromptDrafterAPI.saveDualLoraPrompt(name, positive, negative, loadedLoras, true);
+                            if (forceResult.success) {
+                                await refreshAndSelectDualLora(node, name);
+                                flashButton(saveBtn, "Saved!", "Save Prompts");
+                            }
+                        },
+                        () => {
+                            suppressNameCallback = true;
+                            if (nameWidget) nameWidget.value = "";
+                            suppressNameCallback = false;
+                            flashButton(saveBtn, "Not Saved", "Save Prompts");
+                        }
+                    );
+                }
+            };
+
+            // Save button
+            const saveBtn = node.addWidget("button", "save_prompt_btn", "Save Prompts", async () => {
+                const name = nameWidget ? nameWidget.value.trim() : "";
+                const alreadyLoaded = loadWidget && loadWidget.value && loadWidget.value === name;
+                await performDualLoraSave(alreadyLoaded);
+            });
+            if (saveBtn) saveBtn.label = "Save Prompts";
+
+            // Name field change → reset dropdown + trigger save
+            if (nameWidget) {
+                const origNameCb = nameWidget.callback;
+                nameWidget.callback = async (value) => {
+                    if (suppressNameCallback) return;
+                    if (origNameCb) origNameCb(value);
+                    if (loadWidget) {
+                        loadWidget.value = "";
+                        app.graph.setDirtyCanvas(true, true);
+                    }
+                    await performDualLoraSave(false);
+                };
+            }
+
+            // Load dropdown change
+            if (loadWidget) {
+                const origLoadCb = loadWidget.callback;
+                loadWidget.callback = async (value) => {
+                    if (origLoadCb) origLoadCb(value);
+                    if (value) {
+                        const result = await PromptDrafterAPI.loadDualLoraPrompt(value);
+                        if (result.success && result.data) {
+                            const newPositive   = result.data.positive     || "";
+                            const newNegative   = result.data.negative     || "";
+                            const newLoraString = result.data.loaded_loras || "";
+                            if (positiveWidget) positiveWidget.value = newPositive;
+                            if (negativeWidget)  negativeWidget.value  = newNegative;
+                            if (lorasWidget)     lorasWidget.value     = newLoraString;
+                            suppressNameCallback = true;
+                            if (nameWidget) nameWidget.value = result.data.name || value;
+                            suppressNameCallback = false;
+                            debouncedUpdatePorts();
+
+                            // Handle push_lora_on_load: if enabled and lora_string input is wired,
+                            // push the loaded lora_string value to the upstream LoRA Manager.
+                            const shouldPush = pushLoraWidget ? pushLoraWidget.value : false;
+                            if (shouldPush && newLoraString) {
+                                const loraInputSlot = node.inputs?.find(i => i.name === "lora_string");
+                                if (loraInputSlot && loraInputSlot.link != null) {
+                                    const link = app.graph.links[loraInputSlot.link];
+                                    if (link) {
+                                        const targetNode = app.graph.getNodeById(link.origin_id);
+                                        if (targetNode) {
+                                            // Try common LoRA Manager widget names
+                                            const loraManagerWidget = targetNode.widgets?.find(
+                                                w => w.name === "lora_stack_string" ||
+                                                     w.name === "text" ||
+                                                     w.name === "string"
+                                            ) || targetNode.widgets?.[0];
+                                            if (loraManagerWidget) {
+                                                loraManagerWidget.value = newLoraString;
+                                                if (typeof loraManagerWidget.callback === "function") {
+                                                    loraManagerWidget.callback(newLoraString);
+                                                }
+                                                targetNode.setDirtyCanvas(true, true);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                };
+            }
+
+            // Initial port update
+            setTimeout(debouncedUpdatePorts, 100);
+
+            // ========== SYNC lora_string WIDGET ON EXECUTION ==========
+            // When the upstream LoRA Manager pushes a value via wire during execution,
+            // the Python node receives it and returns it as an output. We capture that
+            // here so the widget reflects the live value and the user can save it.
+            const originalOnExecuted = node.onExecuted;
+            node.onExecuted = function(message) {
+                if (originalOnExecuted) originalOnExecuted.call(this, message);
+                // Python returns {"ui": {"lora_string": [value]}} so ComfyUI fires onExecuted
+                // with message.lora_string = [value]. Update the widget to reflect the live
+                // wired value so the user can save it.
+                const liveLoraArr = message?.lora_string;
+                if (lorasWidget && Array.isArray(liveLoraArr) && typeof liveLoraArr[0] === "string") {
+                    lorasWidget.value = liveLoraArr[0];
+                    // Also update the underlying DOM element so the displayed text matches
+                    const loraEl = lorasWidget.inputEl || lorasWidget.element;
+                    if (loraEl) loraEl.value = liveLoraArr[0];
+                    node.setDirtyCanvas(true, true);
+                }
+            };
+
+            // ========== COLLAPSE BUTTON CLICK HANDLER ==========
+            const originalOnMouseDown = node.onMouseDown;
+            node.onMouseDown = function(e, localPos, graphCanvas) {
+                if (node.positiveToggleBounds) {
+                    const b = node.positiveToggleBounds;
+                    if (localPos[0] >= b.x && localPos[0] <= b.x + b.width &&
+                        localPos[1] >= b.y && localPos[1] <= b.y + b.height) {
+                        node.togglePositiveCollapse();
+                        return true;
+                    }
+                }
+                if (node.negativeToggleBounds) {
+                    const b = node.negativeToggleBounds;
+                    if (localPos[0] >= b.x && localPos[0] <= b.x + b.width &&
+                        localPos[1] >= b.y && localPos[1] <= b.y + b.height) {
+                        node.toggleNegativeCollapse();
+                        return true;
+                    }
+                }
+                if (originalOnMouseDown) {
+                    return originalOnMouseDown.call(this, e, localPos, graphCanvas);
+                }
+            };
+        };
+
+        // Custom drawing: colored borders + collapse/expand buttons (same as DualPromptDrafter)
+        const onDrawForeground = nodeType.prototype.onDrawForeground;
+        nodeType.prototype.onDrawForeground = function(ctx) {
+            if (onDrawForeground) {
+                onDrawForeground.apply(this, arguments);
+            }
+            if (this.collapsed) return;
+
+            const posW = this.widgets ? this.widgets.find(w => w.name === "positive_prompt") : null;
+            const negW = this.widgets ? this.widgets.find(w => w.name === "negative_prompt")  : null;
+            if (posW && this.positiveCollapsed && posW._collapsedActualHeight) {
+                posW.computedHeight = posW._collapsedActualHeight;
+            }
+            if (negW && this.negativeCollapsed && negW._collapsedActualHeight) {
+                negW.computedHeight = negW._collapsedActualHeight;
+            }
+
+            const TOGGLE_BTN_SIZE        = 20;
+            const TOGGLE_BTN_RIGHT_OFFSET = 28;
+
+            for (const widget of this.widgets || []) {
+                const widgetY = widget.last_y;
+                if (widgetY === undefined || widgetY === null) continue;
+                if (!widget.borderColor) continue;
+
+                const widgetHeight = Math.max(20, (widget.computedHeight || 40) - 12);
+                const widgetX      = 6;
+                const widgetWidth  = this.size[0] - 12;
+
+                // Colored border
+                ctx.save();
+                ctx.strokeStyle = widget.borderColor;
+                ctx.lineWidth   = 3;
+                ctx.strokeRect(widgetX, widgetY + 6, widgetWidth, widgetHeight);
+                ctx.restore();
+
+                // Collapse/expand toggle button
+                const borderTopY = widgetY + 6;
+                const btnX = widgetX + widgetWidth - TOGGLE_BTN_RIGHT_OFFSET;
+                const btnY = borderTopY - TOGGLE_BTN_SIZE / 2;
+
+                const isPositive  = widget.name === "positive_prompt";
+                const isCollapsed = isPositive ? this.positiveCollapsed : this.negativeCollapsed;
+
+                const bounds = { x: btnX, y: btnY, width: TOGGLE_BTN_SIZE, height: TOGGLE_BTN_SIZE };
+                if (isPositive) {
+                    this.positiveToggleBounds = bounds;
+                } else {
+                    this.negativeToggleBounds = bounds;
+                }
+
+                ctx.save();
+                ctx.fillStyle = "#1a1a1a";
+                ctx.beginPath();
+                ctx.roundRect(btnX, btnY, TOGGLE_BTN_SIZE, TOGGLE_BTN_SIZE, 4);
+                ctx.fill();
+
+                ctx.strokeStyle = widget.borderColor;
+                ctx.lineWidth   = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = "#ffffff";
+                const cx = btnX + TOGGLE_BTN_SIZE / 2;
+                const cy = btnY + TOGGLE_BTN_SIZE / 2;
+
+                ctx.beginPath();
+                if (isCollapsed) {
+                    ctx.moveTo(cx - 3, cy - 5);
+                    ctx.lineTo(cx + 4, cy);
+                    ctx.lineTo(cx - 3, cy + 5);
+                } else {
+                    ctx.moveTo(cx - 5, cy - 3);
+                    ctx.lineTo(cx + 5, cy - 3);
+                    ctx.lineTo(cx, cy + 4);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
             }
         };
     }

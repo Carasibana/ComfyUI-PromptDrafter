@@ -4,6 +4,7 @@ A custom node pack for drafting and managing prompts with wildcard support.
 
 Nodes:
 - Dual Prompt Drafter: Main node with positive/negative prompt fields
+- Dual Prompts + Loaded Loras: Extended dual prompt node with LoRA management and LoRA Manager integration
 - Single Prompt Drafter: Single prompt field for flexible use
 - Wildcard: Create and manage wildcard value lists
 - Prompt Combiner: Combine multiple strings with smart comma handling
@@ -16,6 +17,7 @@ from aiohttp import web
 from server import PromptServer
 
 from .nodes.dual_prompt_drafter import DualPromptDrafter, DualPromptDrafterAPI
+from .nodes.dual_lora_prompt_drafter import DualLoraPromptDrafter, DualLoraPromptDrafterAPI
 from .nodes.single_prompt_drafter import SinglePromptDrafter, SinglePromptDrafterAPI
 from .nodes.wildcard_node import WildcardNode, WildcardNodeAPI
 from .nodes.prompt_combiner import PromptCombiner
@@ -30,6 +32,7 @@ WEB_DIRECTORY = os.path.join(EXTENSION_DIR, "js")
 # Node class mappings for ComfyUI
 NODE_CLASS_MAPPINGS = {
     "DualPromptDrafter": DualPromptDrafter,
+    "DualLoraPromptDrafter": DualLoraPromptDrafter,
     "SinglePromptDrafter": SinglePromptDrafter,
     "Wildcard": WildcardNode,
     "PromptCombiner": PromptCombiner,
@@ -39,6 +42,7 @@ NODE_CLASS_MAPPINGS = {
 # Display names for nodes in the UI
 NODE_DISPLAY_NAME_MAPPINGS = {
     "DualPromptDrafter": "Dual Prompt Drafter",
+    "DualLoraPromptDrafter": "Dual Prompts - PromptDrafter + Loaded Loras",
     "SinglePromptDrafter": "Single Prompt Drafter",
     "Wildcard": "Wildcard",
     "PromptCombiner": "Prompt Combiner",
@@ -112,6 +116,72 @@ async def delete_dual_prompt(request):
             return web.json_response({"success": False, "message": "Name is required"})
         
         result = DualPromptDrafterAPI.delete_prompt(name)
+        return web.json_response(result)
+    except Exception as e:
+        return web.json_response({"success": False, "message": str(e)})
+
+
+# ============================================================================
+# API Routes: Dual Lora Prompt Drafter
+# ============================================================================
+
+@PromptServer.instance.routes.post("/promptdrafter/dual_lora/save")
+async def save_dual_lora_prompt(request):
+    """Save a dual-lora prompt combination."""
+    try:
+        data = await request.json()
+        name = data.get("name", "").strip()
+        positive = data.get("positive", "")
+        negative = data.get("negative", "")
+        loaded_loras = data.get("loaded_loras", "")
+        force = data.get("force", False)
+
+        if not name:
+            return web.json_response({"success": False, "message": "Name is required"})
+
+        if not force and FileManager.prompt_exists("dual_lora_prompts", name):
+            return web.json_response({"success": False, "already_exists": True,
+                                      "message": f"A prompt named '{name}' already exists"})
+
+        result = DualLoraPromptDrafterAPI.save_prompt(name, positive, negative, loaded_loras)
+        return web.json_response(result)
+    except Exception as e:
+        return web.json_response({"success": False, "message": str(e)})
+
+
+@PromptServer.instance.routes.get("/promptdrafter/dual_lora/load/{name}")
+async def load_dual_lora_prompt(request):
+    """Load a dual-lora prompt combination."""
+    try:
+        name = request.match_info.get("name", "")
+        if not name:
+            return web.json_response({"success": False, "message": "Name is required"})
+
+        result = DualLoraPromptDrafterAPI.load_prompt(name)
+        return web.json_response(result)
+    except Exception as e:
+        return web.json_response({"success": False, "message": str(e)})
+
+
+@PromptServer.instance.routes.get("/promptdrafter/dual_lora/list")
+async def list_dual_lora_prompts(request):
+    """Get list of all saved dual-lora prompts."""
+    try:
+        result = DualLoraPromptDrafterAPI.list_prompts()
+        return web.json_response(result)
+    except Exception as e:
+        return web.json_response({"success": False, "message": str(e)})
+
+
+@PromptServer.instance.routes.delete("/promptdrafter/dual_lora/delete/{name}")
+async def delete_dual_lora_prompt(request):
+    """Delete a saved dual-lora prompt."""
+    try:
+        name = request.match_info.get("name", "")
+        if not name:
+            return web.json_response({"success": False, "message": "Name is required"})
+
+        result = DualLoraPromptDrafterAPI.delete_prompt(name)
         return web.json_response(result)
     except Exception as e:
         return web.json_response({"success": False, "message": str(e)})

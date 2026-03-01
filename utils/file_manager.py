@@ -167,7 +167,95 @@ class FileManager:
     def delete_dual_prompt(cls, name: str) -> bool:
         """Delete a saved dual prompt."""
         return cls._delete_save("dual_prompts", name)
-    
+
+    # ------------------------------------------------------------------
+    # Dual Lora Prompt methods (saved/dual_lora_prompts)
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def save_dual_lora_prompt(
+        cls, name: str, positive: str, negative: str, loaded_loras: str, force: bool = True
+    ) -> bool:
+        """
+        Save a dual-lora prompt combination.
+
+        Args:
+            name: Name for the prompt combination
+            positive: Positive prompt text
+            negative: Negative prompt text
+            loaded_loras: Single-line string describing loaded LoRAs
+            force: If False and the file already exists, return False without overwriting
+
+        Returns:
+            True if save was successful
+        """
+        try:
+            directory = cls.ensure_directory("dual_lora_prompts")
+            filename = cls._sanitize_filename(name) + ".json"
+            filepath = os.path.join(directory, filename)
+
+            if not force and os.path.exists(filepath):
+                return False
+
+            data = {
+                "name": name,
+                "positive": positive,
+                "negative": negative,
+                "loaded_loras": loaded_loras,
+                "created": datetime.now().isoformat(),
+                "type": "dual_lora_prompt"
+            }
+
+            with open(filepath, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+
+            return True
+        except Exception as e:
+            print(f"[PromptDrafter] Error saving dual lora prompt: {e}")
+            return False
+
+    @classmethod
+    def load_dual_lora_prompt(cls, name: str) -> Optional[Dict[str, str]]:
+        """
+        Load a dual-lora prompt combination.
+
+        Args:
+            name: Name of the prompt combination to load
+
+        Returns:
+            Dictionary with 'positive', 'negative', and 'loaded_loras' keys, or None if not found
+        """
+        try:
+            directory = cls.get_save_path("dual_lora_prompts")
+            filename = cls._sanitize_filename(name) + ".json"
+            filepath = os.path.join(directory, filename)
+
+            if not os.path.exists(filepath):
+                return None
+
+            with open(filepath, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+
+            return {
+                "name": data.get("name", name),
+                "positive": data.get("positive", ""),
+                "negative": data.get("negative", ""),
+                "loaded_loras": data.get("loaded_loras", "")
+            }
+        except Exception as e:
+            print(f"[PromptDrafter] Error loading dual lora prompt: {e}")
+            return None
+
+    @classmethod
+    def list_dual_lora_prompts(cls) -> List[str]:
+        """Get list of all saved dual-lora prompt names."""
+        return cls._list_saves("dual_lora_prompts")
+
+    @classmethod
+    def delete_dual_lora_prompt(cls, name: str) -> bool:
+        """Delete a saved dual-lora prompt."""
+        return cls._delete_save("dual_lora_prompts", name)
+
     @classmethod
     def save_single_prompt(cls, name: str, prompt: str, force: bool = True) -> bool:
         """
