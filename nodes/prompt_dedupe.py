@@ -143,8 +143,42 @@ def _is_scheduling_syntax(raw_content: str) -> bool:
 
 
 def _is_lora_syntax(raw_content: str) -> bool:
-    """Detect LoRA reference syntax like <lora:filename:0.8>."""
-    return bool(re.match(r'<lora:[^>]+>', raw_content.strip()))
+    """Detect LoRA reference syntax.
+
+    Accepts all four variants:
+      <lora:filename:weight>   <lora:filename>
+      <filename:weight>        <filename>
+    """
+    return bool(re.match(r'<(?:lora:)?[^>:][^>]*>', raw_content.strip()))
+
+
+def _extract_lora_name(raw_content: str) -> Optional[str]:
+    """Extract the LoRA model name (without prefix or weight) from a LoRA tag.
+
+    Handles all four variants:
+      <lora:filename:weight>  ->  'filename'
+      <lora:filename>         ->  'filename'
+      <filename:weight>       ->  'filename'
+      <filename>              ->  'filename'
+
+    Returns the lowercased name string, or None if not a valid LoRA tag.
+    """
+    m = re.match(r'<(?:lora:)?([^:>]+)(?::[^>]*)?>', raw_content.strip())
+    if m:
+        return m.group(1).lower()
+    return None
+
+
+def _extract_lora_weight(raw_content: str) -> float:
+    """Extract the weight from a LoRA tag, defaulting to 1.0.
+
+    Handles all four variants — weight is always the last colon-separated
+    numeric field inside the angle brackets.
+    """
+    m = re.search(r':(\d+\.?\d*)>', raw_content.strip())
+    if m:
+        return float(m.group(1))
+    return 1.0
 
 
 def _is_wildcard(segment_content: str) -> bool:
@@ -303,11 +337,45 @@ class DeDupeProcessor:
         current = ""
         depth = 0
         curly_depth = 0
+        angle_depth = 0
         i = 0
         text = zone_text
 
         while i < len(text):
             char = text[i]
+
+            # Track angle-bracket depth for <lora:...> and similar tags
+            if char == "<" and depth == 0 and curly_depth == 0:
+                angle_depth += 1
+                current += char
+                i += 1
+                continue
+            elif char == ">" and angle_depth > 0:
+                angle_depth = max(0, angle_depth - 1)
+                current += char
+                i += 1
+                # After closing a <...> tag at depth 0, if the next
+                # non-space character is another <, split into a new segment.
+                if angle_depth == 0 and depth == 0:
+                    j = i
+                    while j < len(text) and text[j] == " ":
+                        j += 1
+                    if j < len(text) and text[j] == "<":
+                        content = current.strip()
+                        if content:
+                            seg = SegmentObject()
+                            seg.raw_content = content
+                            seg.separator = ""
+                            segments.append(seg)
+                        current = ""
+                        i = j  # skip any spaces before the next tag
+                continue
+
+            # Inside an angle-bracket tag, accumulate without further parsing
+            if angle_depth > 0:
+                current += char
+                i += 1
+                continue
 
             # Track bracket depth
             if char in "([":
@@ -576,9 +644,55 @@ class DeDupeProcessor:
     # ------------------------------------------------------------------
     def phase5_resolve(self, segments: List[SegmentObject]) -> None:
         """De-duplicate tags and resolve weight/format conflicts."""
+        self._resolve_lora_duplicates(segments)
         self._resolve_tag_duplicates(segments)
         self._resolve_group_conflicts(segments)
         self._resolve_prose_duplicates(segments)
+
+    def _resolve_lora_duplicates(self, segments: List[SegmentObject]) -> None:
+        """Deduplicate LoRA segments by name, keeping the one with the highest weight."""
+        # Map lora_name -> index of the segment we are keeping
+        seen: Dict[str, int] = {}
+
+        for i, seg in enumerate(segments):
+            if not _is_lora_syntax(seg.raw_content):
+                continue
+            if seg.duplicate or seg.consumed:
+                continue
+
+            lora_name = _extract_lora_name(seg.raw_content)
+            if lora_name is None:
+                continue
+
+            if lora_name not in seen:
+                seen[lora_name] = i
+                continue
+
+            # Duplicate LoRA found — compare weights
+            master_idx = seen[lora_name]
+            master = segments[master_idx]
+            current_weight = _extract_lora_weight(seg.raw_content)
+            master_weight = _extract_lora_weight(master.raw_content)
+
+            if current_weight > master_weight:
+                # Current segment has a higher weight — keep it, discard master
+                master.duplicate = True
+                self.duplicate_count += 1
+                self._log(
+                    f'Removed duplicate LoRA "{master.raw_content}" '
+                    f'(weight {_format_float(master_weight)}) -- '
+                    f'"{seg.raw_content}" (weight {_format_float(current_weight)}) kept'
+                )
+                seen[lora_name] = i
+            else:
+                # Master weight is >= current — discard current
+                seg.duplicate = True
+                self.duplicate_count += 1
+                self._log(
+                    f'Removed duplicate LoRA "{seg.raw_content}" '
+                    f'(weight {_format_float(current_weight)}) -- '
+                    f'"{master.raw_content}" (weight {_format_float(master_weight)}) kept'
+                )
 
     def _resolve_tag_duplicates(self, segments: List[SegmentObject]) -> None:
         """Resolve TAG vs TAG duplicates."""

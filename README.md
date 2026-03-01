@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.2.1-blue)
+![Version](https://img.shields.io/badge/version-1.2.2-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -299,6 +299,14 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.2.2
+- **Bugfix: Prompt De-Dupe Node** - Fixed LoRA duplicate detection failing when LoRA tags had no comma separator between them
+  - Tokenizer now tracks angle-bracket depth (`<` / `>`) so adjacent LoRA tags like `<lora:A:1.0><lora:A:1.1>` are correctly split into separate segments
+  - Added dedicated `_resolve_lora_duplicates` pass (runs before tag deduplication) that groups LoRA segments by model name and keeps the one with the highest weight
+  - Added `_extract_lora_name` and `_extract_lora_weight` helpers to support all four LoRA syntax variants:
+    - `<lora:filename:weight>`, `<lora:filename>`, `<filename:weight>`, `<filename>`
+  - Mixed variants of the same model (e.g. `<lora:ModelA:1.0>` and `<ModelA:1.1>`) are correctly recognised as duplicates
 
 ### v1.2.1
 - **Bugfix: Prompt De-Dupe Node** - Fixed `prose_threshold` widget losing its value on workflow load or page refresh
