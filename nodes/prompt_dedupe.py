@@ -1106,17 +1106,17 @@ class PromptDeDupe:
                 "input_string": ("STRING", {
                     "forceInput": True,
                 }),
-            },
-            "optional": {
-                "force_underscores": ("BOOLEAN", {
-                    "default": False,
-                }),
                 "prose_threshold": ("INT", {
                     "default": 4,
                     "min": 1,
                     "max": 20,
                     "step": 1,
                     "display": "number"
+                }),
+            },
+            "optional": {
+                "force_underscores": ("BOOLEAN", {
+                    "default": False,
                 }),
                 "prefer_specified_weights": ("BOOLEAN", {
                     "default": True,
@@ -1144,10 +1144,13 @@ class PromptDeDupe:
         remove_spaces_around_commas: bool = True,
         unique_id: str = "",
     ):
-        # Guard against empty string passed by ComfyUI for optional INT inputs
-        if prose_threshold == "" or prose_threshold is None:
+        # Guard against bad values (empty string, None, NaN) for prose_threshold
+        try:
+            prose_threshold = int(prose_threshold)
+            if prose_threshold < 1:
+                prose_threshold = 4
+        except (ValueError, TypeError):
             prose_threshold = 4
-        prose_threshold = int(prose_threshold)
         """
         Process the prompt through the de-duplication pipeline.
 

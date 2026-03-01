@@ -1171,75 +1171,78 @@ app.registerExtension({
         if (nodeType.prototype) {
             nodeType.prototype.title = "String Combiner - PromptDrafter";
         }
-        
+
+        /**
+         * Reconcile string_N input slots to exactly match `count`.
+         *
+         * - Removes (back-to-front) any string_N slot where N > count.
+         *   LiteGraph's removeInput also cleans up the attached link, which is
+         *   the correct behaviour — a slot that no longer exists should not
+         *   remain connected.
+         * - Adds any string_N slot missing for N in [1..count].
+         *
+         * Do NOT call this during workflow load (onNodeCreated fires before
+         * LiteGraph has restored serialised links). Use onConfigure instead,
+         * which fires after the graph is fully wired up.
+         */
+        function reconcileInputs(node, count) {
+            if (!node.inputs) return;
+
+            // --- 1. Remove excess slots back-to-front (keeps indices stable) ---
+            for (let i = node.inputs.length - 1; i >= 0; i--) {
+                const inp = node.inputs[i];
+                if (!inp.name.match(/^string_(\d+)$/)) continue;
+                const num = parseInt(inp.name.replace("string_", ""), 10);
+                if (num > count) {
+                    node.removeInput(i);   // also severs any attached link
+                }
+            }
+
+            // --- 2. Add any missing slots for 1..count ---
+            for (let n = 1; n <= count; n++) {
+                const name = `string_${n}`;
+                if (!node.inputs.some(inp => inp.name === name)) {
+                    node.addInput(name, "STRING");
+                }
+            }
+
+            node.setDirtyCanvas(true, true);
+        }
+
+        // ── onConfigure: fires after LiteGraph has fully restored the graph ──
+        // This is the right place to reconcile on workflow load/reload, because
+        // by the time onConfigure runs the serialised links are already in place.
+        // onNodeCreated fires BEFORE links are restored, so we must NOT call
+        // reconcileInputs there — doing so was the original cause of dropped
+        // connections on reload.
+        const onConfigure = nodeType.prototype.onConfigure;
+        nodeType.prototype.onConfigure = function(config) {
+            onConfigure?.apply(this, arguments);
+            const inputCountWidget = this.widgets?.find(w => w.name === "input_count");
+            const count = inputCountWidget ? parseInt(inputCountWidget.value) : 2;
+            reconcileInputs(this, count);
+        };
+
+        // ── onNodeCreated: fires when a brand-new node is placed ─────────────
+        // We only wire up the widget callback here. We do NOT call
+        // reconcileInputs immediately — the backend already declares all 25
+        // optional slots, so the node starts with the right inputs from the
+        // server schema. Calling reconcile here on a reload would run before
+        // links are restored and would sever them.
         const onNodeCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function() {
-            if (onNodeCreated) {
-                onNodeCreated.apply(this, arguments);
-            }
-            
+            onNodeCreated?.apply(this, arguments);
+
             const node = this;
-            
-            // Find the input_count widget
-            const inputCountWidget = node.widgets.find(w => w.name === "input_count");
-            let lastInputCount = inputCountWidget ? parseInt(inputCountWidget.value) : 2;
-            let isInitialized = false;
-            
-            /**
-             * Update which inputs are shown based on input_count
-             * We remove inputs beyond count and add them back when needed
-             */
-            const updateInputs = () => {
-                const count = inputCountWidget ? parseInt(inputCountWidget.value) : 2;
-                
-                if (!node.inputs) return;
-                
-                // On first load or when count changes, update the inputs
-                if (!isInitialized || count !== lastInputCount) {
-                    isInitialized = true;
-                    lastInputCount = count;
-                    
-                    // Remove all string inputs first
-                    for (let i = node.inputs.length - 1; i >= 0; i--) {
-                        const input = node.inputs[i];
-                        if (input.name.match(/^string_(\d+)$/)) {
-                            node.removeInput(i);
-                        }
-                    }
-                    
-                    // Add back only the inputs we need (1 to count)
-                    for (let i = 1; i <= count; i++) {
-                        const inputName = `string_${i}`;
-                        node.addInput(inputName, "STRING");
-                    }
-                    
-                    node.setDirtyCanvas(true, true);
-                    app.graph.setDirtyCanvas(true, true);
-                }
-            };
-            
-            // Override input_count widget callback to always fire
+            const inputCountWidget = node.widgets?.find(w => w.name === "input_count");
+
             if (inputCountWidget) {
                 const originalCallback = inputCountWidget.callback;
-                inputCountWidget.callback = (value) => {
-                    if (originalCallback) originalCallback(value);
-                    // Always call updateInputs, don't wait for requestAnimationFrame
-                    setTimeout(updateInputs, 10);
+                inputCountWidget.callback = function(value) {
+                    originalCallback?.call(this, value);
+                    reconcileInputs(node, parseInt(value) || 2);
                 };
             }
-            
-            // Periodic check in case callback doesn't fire
-            const checkInterval = setInterval(() => {
-                if (node.inputs) {
-                    updateInputs();
-                }
-            }, 200);
-            
-            // Store interval ID so it can be cleaned up if needed
-            node._combinerCheckInterval = checkInterval;
-            
-            // Initial setup - remove extra inputs
-            updateInputs();
         };
     }
 });
@@ -1259,6 +1262,20 @@ app.registerExtension({
         if (nodeType.prototype) {
             nodeType.prototype.title = "Prompt De-Dupe - PromptDrafter";
         }
+
+        // On workflow load / page refresh, sanitize prose_threshold widget value
+        const onConfigure = nodeType.prototype.onConfigure;
+        nodeType.prototype.onConfigure = function(config) {
+            onConfigure?.apply(this, arguments);
+            const PROSE_THRESHOLD_DEFAULT = 4;
+            const widget = this.widgets?.find(w => w.name === "prose_threshold");
+            if (widget) {
+                const v = parseInt(widget.value, 10);
+                if (isNaN(v) || v < 1 || widget.value === "" || widget.value === null) {
+                    widget.value = PROSE_THRESHOLD_DEFAULT;
+                }
+            }
+        };
 
         // On node creation, add a read-only STRING preview widget
         const onNodeCreated = nodeType.prototype.onNodeCreated;

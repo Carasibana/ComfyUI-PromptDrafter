@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.2.0-blue)
+![Version](https://img.shields.io/badge/version-1.2.1-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -299,6 +299,17 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.2.1
+- **Bugfix: Prompt De-Dupe Node** - Fixed `prose_threshold` widget losing its value on workflow load or page refresh
+  - Moved `prose_threshold` from optional to required inputs so ComfyUI always enforces the default value
+  - Added `try/except` guard in `process()` to safely handle any bad values (empty string, `None`, `NaN`, `< 1`), reverting to the default of `4`
+  - Added `onConfigure` JS hook to sanitize the widget value on workflow restore, preventing empty/NaN values reaching the backend
+- **Bugfix: String Combiner Node** - Fixed input connections being dropped on workflow reload and when changing input count
+  - Removed `onNodeCreated` reconcile call that ran before LiteGraph had restored serialised links, which was the root cause of dropped connections on reload
+  - Reconciliation now runs in `onConfigure` (fires after the graph is fully wired) for safe workflow restore
+  - Removed 200ms polling interval; inputs are now only reconciled when the `input_count` widget value actually changes
+  - Reducing `input_count` correctly removes excess slots and severs their connections as expected
 
 ### v1.2.0
 - **NEW: Prompt De-Dupe Node** - Advanced de-duplication engine for prompts

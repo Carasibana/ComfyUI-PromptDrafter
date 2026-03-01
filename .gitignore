@@ -44,7 +44,7 @@ Thumbs.db
 # config.local.json
 
 # Local reference documents (internal use only)
-local_reference/
+.local_reference/
 
 # User-saved prompts and wildcards (preserve user data on updates)
 saved/
