@@ -4,7 +4,13 @@ Dual positive/negative prompt fields plus a lora_string field with
 bi-directional LoRA state sync support.
 """
 
+import os
 import re
+
+try:
+    import folder_paths as _folder_paths
+except ImportError:
+    _folder_paths = None
 
 from ..utils.file_manager import FileManager
 from ..utils.wildcard_parser import WildcardParser
@@ -171,10 +177,41 @@ class DualLoraPromptDrafter:
             "result": (processed_positive, processed_negative, lora_string, lora_stack)
         }
 
+    def _resolve_lora_path(self, bare_name: str) -> str:
+        """
+        Given a bare LoRA name (no extension, no subfolder), search ComfyUI's
+        registered lora folders and return the relative path entry that
+        get_filename_list("loras") would return, e.g.:
+            "Illustrious\\character\\ranma-....safetensors"
+        Falls back to the bare_name unchanged if folder_paths is unavailable
+        or no match is found.
+        """
+        if _folder_paths is None:
+            return bare_name
+
+        try:
+            lora_list = _folder_paths.get_filename_list("loras")
+        except Exception:
+            return bare_name
+
+        bare_lower = bare_name.lower()
+        for entry in lora_list:
+            stem = os.path.splitext(os.path.basename(entry))[0]
+            if stem.lower() == bare_lower:
+                return entry
+
+        # No exact match — warn and return the original name so the stack
+        # is still populated (downstream nodes may handle it gracefully).
+        print(f"[PromptDrafter] WARNING: Could not find LoRA '{bare_name}' "
+              f"in ComfyUI lora folders. Using bare name as fallback.")
+        return bare_name
+
     def _parse_lora_string_to_stack(self, lora_string: str) -> list:
         """
         Converts a <lora:name:strength> formatted string into a LORA_STACK.
-        Format: [(name, model_strength, clip_strength), ...]
+        Format: [(full_relative_path, model_strength, clip_strength), ...]
+        The name is resolved to its full relative path (including subfolder and
+        extension) by searching ComfyUI's registered lora folders.
         Single strength value is applied to both model and clip strength.
         Returns [] for empty or invalid input.
         """
@@ -192,7 +229,8 @@ class DualLoraPromptDrafter:
                 print(f"[PromptDrafter] WARNING: Could not parse strength "
                       f"'{strength_str}' for lora '{name}'. Defaulting to 1.0.")
                 strength = 1.0
-            stack.append((name, strength, strength))
+            resolved_name = self._resolve_lora_path(name)
+            stack.append((resolved_name, strength, strength))
 
         return stack
 

@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.3.0-blue)
+![Version](https://img.shields.io/badge/version-1.3.1-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -330,6 +330,13 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.3.1
+- **Bugfix: Dual Prompts + Loaded Loras Node** - `lora_stack` output now resolves full relative paths for LoRA files
+  - Previously the stack contained only the bare filename (e.g. `my-lora-name-...`) without subfolder or extension
+  - Now searches ComfyUI's registered lora folders via `folder_paths.get_filename_list("loras")` to resolve the full relative path (e.g. `SubfolderA\\SubfolderB\\my-lora-name.safetensors`)
+  - Case-insensitive stem matching so capitalisation differences between the tag name and filename are handled gracefully
+  - Falls back to the bare name with a console warning if no matching file is found, so the stack is still populated
 
 ### v1.3.0
 - **NEW: Dual Prompts - PromptDrafter + Loaded Loras Node** - Extended dual prompt node with LoRA management
