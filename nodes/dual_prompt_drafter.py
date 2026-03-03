@@ -22,8 +22,8 @@ class DualPromptDrafter:
     CATEGORY = "PromptDrafter"
     DISPLAY_NAME = "Dual Prompts - PromptDrafter"
     FUNCTION = "process"
-    RETURN_TYPES = ("STRING", "STRING")
-    RETURN_NAMES = ("positive_prompt", "negative_prompt")
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "STRING")
+    RETURN_NAMES = ("positive_prompt", "negative_prompt", "positive_raw", "negative_raw")
     OUTPUT_NODE = False
     
     # Class variable to track sequential wildcard indices (memory-based, resets on restart)
@@ -140,7 +140,24 @@ class DualPromptDrafter:
         processed_positive = TextProcessor.clean_prompt(processed_positive)
         processed_negative = TextProcessor.clean_prompt(processed_negative)
         
-        return (processed_positive, processed_negative)
+        # --- RAW OUTPUTS (with wildcard substitution but no prefix/suffix) ---
+        raw_positive = TextProcessor.process_prompt(
+            text=positive_prompt,
+            prefix="",
+            suffix="",
+            wildcard_values=wildcard_values
+        )
+        raw_positive = TextProcessor.clean_prompt(raw_positive)
+        
+        raw_negative = TextProcessor.process_prompt(
+            text=negative_prompt,
+            prefix="",
+            suffix="",
+            wildcard_values=wildcard_values
+        )
+        raw_negative = TextProcessor.clean_prompt(raw_negative)
+        
+        return (processed_positive, processed_negative, raw_positive, raw_negative)
     
     @classmethod
     def get_wildcards_from_text(cls, positive_text: str, negative_text: str) -> list:

@@ -22,8 +22,8 @@ class SinglePromptDrafter:
     CATEGORY = "PromptDrafter"
     DISPLAY_NAME = "Single Prompt - PromptDrafter"
     FUNCTION = "process"
-    RETURN_TYPES = ("STRING",)
-    RETURN_NAMES = ("prompt",)
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("prompt", "raw")
     OUTPUT_NODE = False
     
     @classmethod
@@ -109,7 +109,16 @@ class SinglePromptDrafter:
         # Clean up the prompt
         processed = TextProcessor.clean_prompt(processed)
         
-        return (processed,)
+        # --- RAW OUTPUT (with wildcard substitution but no prefix/suffix) ---
+        raw = TextProcessor.process_prompt(
+            text=prompt,
+            prefix="",
+            suffix="",
+            wildcard_values=wildcard_values
+        )
+        raw = TextProcessor.clean_prompt(raw)
+        
+        return (processed, raw)
     
     @classmethod
     def get_wildcards_from_text(cls, text: str) -> list:

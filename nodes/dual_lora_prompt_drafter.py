@@ -33,8 +33,8 @@ class DualLoraPromptDrafter:
     CATEGORY = "PromptDrafter"
     DISPLAY_NAME = "Dual Prompts - PromptDrafter + Loaded Loras"
     FUNCTION = "process"
-    RETURN_TYPES = ("STRING", "STRING", "STRING", "LORA_STACK")
-    RETURN_NAMES = ("positive_prompt", "negative_prompt", "loaded_loras", "lora_stack")
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "LORA_STACK", "STRING", "STRING")
+    RETURN_NAMES = ("positive_prompt", "negative_prompt", "loaded_loras", "lora_stack", "positive_raw", "negative_raw")
     OUTPUT_NODE = True
 
     # Class variable to track sequential wildcard indices (memory-based, resets on restart)
@@ -167,6 +167,23 @@ class DualLoraPromptDrafter:
         processed_positive = TextProcessor.clean_prompt(processed_positive)
         processed_negative = TextProcessor.clean_prompt(processed_negative)
 
+        # --- RAW OUTPUTS (with wildcard substitution but no prefix/suffix) ---
+        raw_positive = TextProcessor.process_prompt(
+            text=positive_prompt,
+            prefix="",
+            suffix="",
+            wildcard_values=wildcard_values
+        )
+        raw_positive = TextProcessor.clean_prompt(raw_positive)
+
+        raw_negative = TextProcessor.process_prompt(
+            text=negative_prompt,
+            prefix="",
+            suffix="",
+            wildcard_values=wildcard_values
+        )
+        raw_negative = TextProcessor.clean_prompt(raw_negative)
+
         # --- OUTPUTS ---
         lora_stack = self._parse_lora_string_to_stack(lora_string)
 
@@ -174,7 +191,7 @@ class DualLoraPromptDrafter:
         # value (which may differ from the widget if wired from an upstream LoRA Manager).
         return {
             "ui": {"lora_string": [lora_string]},
-            "result": (processed_positive, processed_negative, lora_string, lora_stack)
+            "result": (processed_positive, processed_negative, lora_string, lora_stack, raw_positive, raw_negative)
         }
 
     def _resolve_lora_path(self, bare_name: str) -> str:

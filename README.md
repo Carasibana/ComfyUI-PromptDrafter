@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.3.1-blue)
+![Version](https://img.shields.io/badge/version-1.3.2-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -22,6 +22,7 @@ A custom node pack for ComfyUI that provides an intuitive prompt drafting, savin
 - **Add Wildcard Buttons**: Convenient buttons to insert numbered wildcard placeholders (`{wildcard_01}`, `{wildcard_02}`, etc.)
 - **Prefix/Suffix Support**: Chain prompts together with optional prefix and suffix inputs
 - **Smart Comma Handling**: Automatically ensures proper `, ` separation without double commas
+- **Raw Text Outputs**: Access unprocessed text field values separately from prefix/suffix processed outputs
 
 ## Installation
 
@@ -330,6 +331,14 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.3.2
+- **NEW: Raw Text Outputs** - All prompt drafter nodes now output raw, unprocessed text field values
+  - Dual Prompt Drafter: Added `positive_raw` and `negative_raw` outputs
+  - Dual Prompts + Loaded Loras: Added `positive_raw` and `negative_raw` outputs
+  - Single Prompt Drafter: Added `raw` output
+  - Raw outputs contain text field values with wildcard substitution but without prefix/suffix appending
+  - Allows downstream nodes to access original prompt text separately from prefix/suffix processing
 
 ### v1.3.1
 - **Bugfix: Dual Prompts + Loaded Loras Node** - `lora_stack` output now resolves full relative paths for LoRA files
