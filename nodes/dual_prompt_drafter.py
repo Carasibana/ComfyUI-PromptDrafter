@@ -8,7 +8,7 @@ from ..utils.wildcard_parser import WildcardParser
 from ..utils.text_processor import TextProcessor
 
 
-class DualPromptDrafter:
+class Dual_PromptDrafter:
     """
     A node for drafting both positive and negative prompts with wildcard support.
     
@@ -176,7 +176,7 @@ class DualPromptDrafter:
 
 
 # API endpoints for frontend communication
-class DualPromptDrafterAPI:
+class Dual_PromptDrafterAPI:
     """API methods for frontend save/load operations."""
     
     @staticmethod

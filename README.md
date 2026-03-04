@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.3.2-blue)
+![Version](https://img.shields.io/badge/version-1.3.3-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -331,6 +331,13 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.3.3
+- **Refactor: Node namespace standardisation** - All nodes now use a consistent `Name_PromptDrafter` internal ID scheme to prevent collisions with other ComfyUI custom node packs
+  - New registration keys: `Dual_PromptDrafter`, `DualLora_PromptDrafter`, `Single_PromptDrafter`, `Wildcard_PromptDrafter`, `Combiner_PromptDrafter`, `DeDupe_PromptDrafter`
+  - Old keys are registered as deprecated aliases so existing saved workflows load without any changes required
+  - Deprecated aliases are hidden from the Add Node menu — only the new keys appear when searching
+  - Display names are unchanged
 
 ### v1.3.2
 - **NEW: Raw Text Outputs** - All prompt drafter nodes now output raw, unprocessed text field values

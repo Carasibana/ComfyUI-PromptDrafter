@@ -9,7 +9,7 @@ from ..utils.file_manager import FileManager
 from ..utils.wildcard_parser import WildcardParser
 
 
-class WildcardNode:
+class Wildcard_PromptDrafter:
     """
     A node for creating wildcard value lists.
     
@@ -132,14 +132,14 @@ class WildcardNode:
             # Get next value in sequence
             node_key = f"wildcard_{unique_id}"
             
-            if node_key not in WildcardNode._sequential_indices:
-                WildcardNode._sequential_indices[node_key] = 0
+            if node_key not in Wildcard_PromptDrafter._sequential_indices:
+                Wildcard_PromptDrafter._sequential_indices[node_key] = 0
             
-            index = WildcardNode._sequential_indices[node_key] % len(values)
+            index = Wildcard_PromptDrafter._sequential_indices[node_key] % len(values)
             result = values[index]
             
             # Increment for next execution
-            WildcardNode._sequential_indices[node_key] = (index + 1) % len(values)
+            Wildcard_PromptDrafter._sequential_indices[node_key] = (index + 1) % len(values)
             
             return (result,)
         
@@ -181,7 +181,7 @@ class WildcardNode:
 
 
 # API endpoints for frontend communication
-class WildcardNodeAPI:
+class Wildcard_PromptDrafterAPI:
     """API methods for frontend save/load operations."""
     
     @staticmethod
@@ -238,7 +238,7 @@ class WildcardNodeAPI:
     @staticmethod
     def reset_sequential(unique_id: str) -> dict:
         """Reset sequential index for a node."""
-        WildcardNode.reset_sequential_index(unique_id)
+        Wildcard_PromptDrafter.reset_sequential_index(unique_id)
         return {
             "success": True,
             "message": "Sequential index reset"

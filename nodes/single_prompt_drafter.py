@@ -8,7 +8,7 @@ from ..utils.wildcard_parser import WildcardParser
 from ..utils.text_processor import TextProcessor
 
 
-class SinglePromptDrafter:
+class Single_PromptDrafter:
     """
     A node for drafting a single prompt with wildcard support.
     
@@ -136,7 +136,7 @@ class SinglePromptDrafter:
 
 
 # API endpoints for frontend communication
-class SinglePromptDrafterAPI:
+class Single_PromptDrafterAPI:
     """API methods for frontend save/load operations."""
     
     @staticmethod

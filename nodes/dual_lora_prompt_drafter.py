@@ -17,7 +17,7 @@ from ..utils.wildcard_parser import WildcardParser
 from ..utils.text_processor import TextProcessor
 
 
-class DualLoraPromptDrafter:
+class DualLora_PromptDrafter:
     """
     A node for drafting both positive and negative prompts with wildcard support,
     plus a single-line field to record the currently loaded LoRAs.
@@ -268,7 +268,7 @@ class DualLoraPromptDrafter:
 
 
 # API endpoints for frontend communication
-class DualLoraPromptDrafterAPI:
+class DualLora_PromptDrafterAPI:
     """API methods for frontend save/load operations."""
 
     @staticmethod

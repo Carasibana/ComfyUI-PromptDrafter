@@ -1197,7 +1197,7 @@ class DeDupeProcessor:
 # ComfyUI Node
 # ============================================================================
 
-class PromptDeDupe:
+class DeDupe_PromptDrafter:
     """
     A node for de-duplicating prompt strings.
 

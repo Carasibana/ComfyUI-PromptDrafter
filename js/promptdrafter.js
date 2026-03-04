@@ -276,7 +276,7 @@ app.registerExtension({
     name: "PromptDrafter.DualPromptDrafter",
     
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
-        if (nodeData.name !== "DualPromptDrafter") return;
+        if (nodeData.name !== "DualPromptDrafter" && nodeData.name !== "Dual_PromptDrafter") return;
         
         // Override node display name
         nodeData.display_name = "Dual Prompts - PromptDrafter";
@@ -755,7 +755,7 @@ app.registerExtension({
     name: "PromptDrafter.SinglePromptDrafter",
     
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
-        if (nodeData.name !== "SinglePromptDrafter") return;
+        if (nodeData.name !== "SinglePromptDrafter" && nodeData.name !== "Single_PromptDrafter") return;
         
         // Override node display name
         nodeData.display_name = "Single Prompt - PromptDrafter";
@@ -964,7 +964,7 @@ app.registerExtension({
     name: "PromptDrafter.Wildcard",
     
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
-        if (nodeData.name !== "Wildcard") return;
+        if (nodeData.name !== "Wildcard" && nodeData.name !== "Wildcard_PromptDrafter") return;
         
         // Override node display name
         nodeData.display_name = "Wildcards - PromptDrafter";
@@ -1184,7 +1184,7 @@ app.registerExtension({
     name: "PromptDrafter.PromptCombiner",
     
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
-        if (nodeData.name !== "PromptCombiner") return;
+        if (nodeData.name !== "PromptCombiner" && nodeData.name !== "Combiner_PromptDrafter") return;
         
         // Override node display name
         nodeData.display_name = "String Combiner - PromptDrafter";
@@ -1275,7 +1275,7 @@ app.registerExtension({
     name: "PromptDrafter.PromptDeDupe",
 
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
-        if (nodeData.name !== "PromptDeDupe") return;
+        if (nodeData.name !== "PromptDeDupe" && nodeData.name !== "DeDupe_PromptDrafter") return;
 
         // Override node display name
         nodeData.display_name = "Prompt De-Dupe - PromptDrafter";
@@ -1352,7 +1352,7 @@ app.registerExtension({
     name: "PromptDrafter.DualLoraPromptDrafter",
 
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
-        if (nodeData.name !== "DualLoraPromptDrafter") return;
+        if (nodeData.name !== "DualLoraPromptDrafter" && nodeData.name !== "DualLora_PromptDrafter") return;
 
         // Override node display name
         nodeData.display_name = "Dual Prompts - PromptDrafter + Loaded Loras";

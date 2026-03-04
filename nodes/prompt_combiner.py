@@ -10,7 +10,7 @@ from ..utils.text_processor import TextProcessor
 MAX_INPUTS = 25
 
 
-class PromptCombiner:
+class Combiner_PromptDrafter:
     """
     A node for combining multiple strings with smart comma handling.
     

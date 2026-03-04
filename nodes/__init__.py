@@ -1,8 +1,8 @@
-from .dual_prompt_drafter import DualPromptDrafter
-from .dual_lora_prompt_drafter import DualLoraPromptDrafter
-from .single_prompt_drafter import SinglePromptDrafter
-from .wildcard_node import WildcardNode
-from .prompt_combiner import PromptCombiner
-from .prompt_dedupe import PromptDeDupe
+from .dual_prompt_drafter import Dual_PromptDrafter
+from .dual_lora_prompt_drafter import DualLora_PromptDrafter
+from .single_prompt_drafter import Single_PromptDrafter
+from .wildcard_node import Wildcard_PromptDrafter
+from .prompt_combiner import Combiner_PromptDrafter
+from .prompt_dedupe import DeDupe_PromptDrafter
 
-__all__ = ['DualPromptDrafter', 'DualLoraPromptDrafter', 'SinglePromptDrafter', 'WildcardNode', 'PromptCombiner', 'PromptDeDupe']
+__all__ = ['Dual_PromptDrafter', 'DualLora_PromptDrafter', 'Single_PromptDrafter', 'Wildcard_PromptDrafter', 'Combiner_PromptDrafter', 'DeDupe_PromptDrafter']
