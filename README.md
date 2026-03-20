@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.3.4-blue)
+![Version](https://img.shields.io/badge/version-1.3.5-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -331,6 +331,10 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.3.5
+- **Added: Pack icon** - Added `icon-promptdrafter.svg` to the `assets/` folder and referenced it in `pyproject.toml` so the pack displays its icon in the ComfyUI registry
+  - Fixed malformed icon URL in `pyproject.toml` (`ComfyUI-ComfyUI-PromptDrafter` → `ComfyUI-PromptDrafter`)
 
 ### v1.3.4
 - **Bugfix: Prompt De-Dupe Node** - Fixed `TypeError: can't access property "readOnly", inputEl is undefined` crash on startup caused by a ComfyUI update that changed how `ComfyWidgets["STRING"]` initialises the backing textarea element

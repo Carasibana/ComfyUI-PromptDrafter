@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-promptdrafter"
-version = "1.3.4"
+version = "1.3.5"
 description = "A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support."
 readme = "README.md"
 license = {text = "MIT"}
@@ -38,3 +38,4 @@ include = ["nodes*", "utils*"]
 [tool.comfy]
 PublisherId = "carasibana"
 DisplayName = "ComfyUI-PromptDrafter"
+Icon = "https://raw.githubusercontent.com/Carasibana/ComfyUI-PromptDrafter/main/assets/icon-promptdrafter.svg"
