@@ -2,7 +2,7 @@
 
 A custom node pack for ComfyUI that provides an intuitive prompt drafting, saving, loading and management system with wildcard support.
 
-![Version](https://img.shields.io/badge/version-1.3.3-blue)
+![Version](https://img.shields.io/badge/version-1.3.4-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
@@ -331,6 +331,11 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### v1.3.4
+- **Bugfix: Prompt De-Dupe Node** - Fixed `TypeError: can't access property "readOnly", inputEl is undefined` crash on startup caused by a ComfyUI update that changed how `ComfyWidgets["STRING"]` initialises the backing textarea element
+  - Widget styling (`readOnly`, `opacity`, `fontSize`, `fontFamily`, `border`, `placeholder`) is now applied conditionally, guarded by a null check on `inputEl`
+  - The De-Dupe preview widget continues to function correctly; only the visual styling is skipped if `inputEl` is not yet available
 
 ### v1.3.3
 - **Refactor: Node namespace standardisation** - All nodes now use a consistent `Name_PromptDrafter` internal ID scheme to prevent collisions with other ComfyUI custom node packs
